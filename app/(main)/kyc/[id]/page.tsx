@@ -10,6 +10,7 @@ import {
   sendKycEmail,
   fetchProofOfAddress,
   updateMetaAddressStatus,
+  uploadAddressCertificate,
 } from "@/lib/api";
 import { Icon } from "@/components/ui/Icon";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -388,6 +389,11 @@ export default function KycSubmissionDetailPage() {
   const [loadingProof, setLoadingProof] = useState(false);
   const [metaStatusValue, setMetaStatusValue] = useState("");
   const [updatingMetaStatus, setUpdatingMetaStatus] = useState(false);
+  const [ninepsbAction, setNinepsbAction] = useState<"tier-two" | "tier-three" | null>(null);
+  const [showCertificateModal, setShowCertificateModal] = useState(false);
+  const [certificateFile, setCertificateFile] = useState<File | null>(null);
+  const [certificatePreview, setCertificatePreview] = useState<string | null>(null);
+  const [uploadingCertificate, setUploadingCertificate] = useState(false);
 
   useEffect(() => {
     if (!id) {
@@ -456,6 +462,33 @@ export default function KycSubmissionDetailPage() {
     }
   }
 
+  async function handleSubmitToNinepsb(endpoint: "tier-two" | "tier-three") {
+    if (!id || ninepsbAction) return;
+    setNinepsbAction(endpoint);
+    try {
+      const fn =
+        endpoint === "tier-two" ? submitToNinepsbTier2 : submitToNinepsbTier3;
+      await fn(id);
+      setDetail((prev) =>
+        prev
+          ? {
+              ...prev,
+              ...(endpoint === "tier-two"
+                ? { tier_2_verified: true }
+                : { tier_3_verified: true }),
+            }
+          : prev
+      );
+      alert(
+        `Upgrade to ${endpoint === "tier-two" ? "Tier 2" : "Tier 3"} submitted to bank successfully`
+      );
+    } catch (e: any) {
+      alert(e.message || "Upgrade submission failed");
+    } finally {
+      setNinepsbAction(null);
+    }
+  }
+
   async function handleSendEmail() {
     if (!id || sendingEmail || !emailSubject.trim() || !emailBody.trim()) return;
     setSendingEmail(true);
@@ -488,6 +521,27 @@ export default function KycSubmissionDetailPage() {
       alert(e.message || "Failed to fetch proof of address");
     } finally {
       setLoadingProof(false);
+    }
+  }
+
+  function handleCertificateFileChange(file: File | null) {
+    setCertificateFile(file);
+    if (certificatePreview) URL.revokeObjectURL(certificatePreview);
+    setCertificatePreview(file ? URL.createObjectURL(file) : null);
+  }
+
+  async function handleUploadCertificate() {
+    if (!id || uploadingCertificate || !certificateFile) return;
+    setUploadingCertificate(true);
+    try {
+      await uploadAddressCertificate(id, certificateFile);
+      alert("Address certificate uploaded successfully");
+      handleCertificateFileChange(null);
+      setShowCertificateModal(false);
+    } catch (e: any) {
+      alert(e.message || "Failed to upload address certificate");
+    } finally {
+      setUploadingCertificate(false);
     }
   }
 
@@ -1134,6 +1188,22 @@ export default function KycSubmissionDetailPage() {
                 </div>
               </div>
               <button
+                className="flex w-full items-center justify-between rounded-lg border border-primary bg-primary/5 px-3 py-2 text-sm font-semibold text-primary hover:bg-primary/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                disabled={!!ninepsbAction || !id}
+                onClick={() => handleSubmitToNinepsb("tier-two")}
+              >
+                <span>{ninepsbAction === "tier-two" ? "Submitting..." : "Submit Tier 2 to Bank"}</span>
+                <Icon name="account_balance" className="text-primary" />
+              </button>
+              <button
+                className="flex w-full items-center justify-between rounded-lg border border-primary bg-primary/5 px-3 py-2 text-sm font-semibold text-primary hover:bg-primary/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                disabled={!!ninepsbAction || !id}
+                onClick={() => handleSubmitToNinepsb("tier-three")}
+              >
+                <span>{ninepsbAction === "tier-three" ? "Submitting..." : "Submit Tier 3 to Bank"}</span>
+                <Icon name="account_balance" className="text-primary" />
+              </button>
+              <button
                 className="flex w-full items-center justify-between rounded-lg border border-secondary bg-secondary-fixed/20 px-3 py-2 text-sm font-semibold text-secondary hover:bg-secondary-fixed/40 transition-colors"
                 onClick={() => router.push(`/kyc/${id}/tier2-upgrade`)}
               >
@@ -1141,11 +1211,25 @@ export default function KycSubmissionDetailPage() {
                 <Icon name="verified_user" className="text-secondary" />
               </button>
               <button
+                className="flex w-full items-center justify-between rounded-lg border border-secondary bg-secondary-fixed/20 px-3 py-2 text-sm font-semibold text-secondary hover:bg-secondary-fixed/40 transition-colors"
+                onClick={() => router.push(`/kyc/${id}/tier3-upgrade`)}
+              >
+                <span>Manual Tier 3 Upgrade</span>
+                <Icon name="electric_meter" className="text-secondary" />
+              </button>
+              <button
                 className="flex w-full items-center justify-between rounded-lg border border-outline-variant bg-surface-container px-3 py-2 text-sm font-semibold text-primary hover:bg-surface-container-high transition-colors"
                 onClick={() => setShowEmailModal(true)}
               >
                 <span>Send Email</span>
                 <Icon name="mail_outline" className="text-on-surface-variant" />
+              </button>
+              <button
+                className="flex w-full items-center justify-between rounded-lg border border-outline-variant bg-surface-container px-3 py-2 text-sm font-semibold text-primary hover:bg-surface-container-high transition-colors"
+                onClick={() => setShowCertificateModal(true)}
+              >
+                <span>Upload Address Certificate</span>
+                <Icon name="upload_file" className="text-on-surface-variant" />
               </button>
               <button
                 className="flex w-full items-center justify-between rounded-lg border border-outline-variant bg-surface-container px-3 py-2 text-sm font-semibold text-primary hover:bg-surface-container-high transition-colors"
@@ -1235,6 +1319,77 @@ export default function KycSubmissionDetailPage() {
                 onClick={handleSendEmail}
               >
                 {sendingEmail ? "Sending..." : "Send Email"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showCertificateModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+          onClick={() => setShowCertificateModal(false)}
+        >
+          <div
+            className="bg-surface-container-lowest rounded-xl border border-outline-variant p-6 w-full max-w-lg shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-label-md font-bold uppercase tracking-wider text-primary flex items-center gap-2">
+                <Icon name="upload_file" className="text-secondary" />
+                Upload Address Certificate
+              </h3>
+              <button
+                className="text-on-surface-variant hover:text-primary transition-colors"
+                onClick={() => setShowCertificateModal(false)}
+              >
+                <Icon name="close" />
+              </button>
+            </div>
+            <div className="space-y-4">
+              <label className="block cursor-pointer">
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => handleCertificateFileChange(e.target.files?.[0] ?? null)}
+                />
+                <div className="w-full flex flex-col items-center justify-center gap-2 px-4 py-8 border border-dashed border-outline-variant rounded-lg bg-surface-container-lowest hover:bg-surface-container/50 transition-colors">
+                  <Icon name="image" className="text-on-surface-variant text-3xl" />
+                  <p className="text-body-sm font-semibold text-primary">
+                    {certificateFile ? certificateFile.name : "Choose an image file..."}
+                  </p>
+                  <p className="text-[10px] text-on-surface-variant uppercase tracking-wider">
+                    JPG, PNG or WebP
+                  </p>
+                </div>
+              </label>
+              {certificatePreview && (
+                <div>
+                  <p className="block text-[11px] uppercase tracking-widest text-on-surface-variant mb-1">
+                    Preview
+                  </p>
+                  <img
+                    src={certificatePreview}
+                    alt="Address certificate preview"
+                    className="w-full max-h-[260px] object-contain rounded-lg border border-outline-variant bg-surface-container"
+                  />
+                </div>
+              )}
+            </div>
+            <div className="flex justify-end gap-2 mt-6">
+              <button
+                className="px-4 py-2 text-sm font-semibold text-outline border border-outline-variant rounded-lg hover:bg-surface-container transition-colors"
+                onClick={() => setShowCertificateModal(false)}
+              >
+                Cancel
+              </button>
+              <button
+                className="px-4 py-2 text-sm font-bold bg-secondary text-on-secondary rounded-lg hover:opacity-90 transition-opacity disabled:opacity-50"
+                disabled={uploadingCertificate || !certificateFile}
+                onClick={handleUploadCertificate}
+              >
+                {uploadingCertificate ? "Uploading..." : "Upload Certificate"}
               </button>
             </div>
           </div>

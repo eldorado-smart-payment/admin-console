@@ -174,6 +174,37 @@ export async function updateMetaAddressStatus(id: string | number, meta_address_
   });
 }
 
+export type VerifyUserAddressData = {
+  meter_number: string;
+  meter_preference: string;
+  meter_category: string;
+};
+
+export async function verifyUserAddress(id: string | number, data: VerifyUserAddressData) {
+  return apiClient(`/user-kyc-management/${id}/verify-user-address/`, {
+    method: "POST",
+    body: data,
+  });
+}
+
+export async function uploadAddressCertificate(id: string | number, file: File | Blob) {
+  const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
+  const headers: Record<string, string> = {};
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  const fd = new FormData();
+  fd.append("address_certificate", file);
+  const res = await fetch(`${API_BASE}/user-kyc-management/${id}/upload-address-certificate/`, {
+    method: "PATCH",
+    headers,
+    body: fd,
+  });
+  const text = await res.text();
+  let json;
+  try { json = JSON.parse(text); } catch { json = {}; }
+  if (!res.ok) throw new Error(json.message || json.error || "Upload failed");
+  return json;
+}
+
 export type TransactionEntry = {
   transaction_id: string;
   amount: number;
@@ -233,6 +264,45 @@ export async function fetchTransactionDetail(transactionId: string) {
   return apiClient(`/transactions/histories/${transactionId}/`, { method: "GET" });
 }
 
+export type DisputeEntry = {
+  id: number;
+  transaction_id: string;
+  tracking_number: string;
+  reason: string;
+  dispute_status: string;
+  conversations: unknown[] | null;
+  created_at: string;
+  updated_at: string;
+  user: number | null;
+  resolved_by: number | null;
+};
+
+export type DisputesResponse = {
+  message: string;
+  data: {
+    count: number;
+    currentPage: number;
+    totalPages: number;
+    nextPage: number | null;
+    previousPage: number | null;
+    data: DisputeEntry[];
+  };
+};
+
+export async function fetchDisputes(page = 1, pageSize = 50, search?: string) {
+  let endpoint = `/transactions/disputes/?page=${page}&page_size=${pageSize}`;
+  if (search) endpoint += `&search=${encodeURIComponent(search)}`;
+  return apiClient(endpoint, { method: "GET" }) as Promise<DisputesResponse>;
+}
+
+export async function fetchDisputeDetail(id: string | number) {
+  return apiClient(`/transactions/disputes/${id}/`, { method: "GET" });
+}
+
+export async function closeDispute(id: string | number) {
+  return apiClient(`/transactions/disputes/${id}/close/`, { method: "PATCH" });
+}
+
 export type HealthStatus = {
   app: { status: string; message: string };
   services: Record<string, { status: string; message: string }>;
@@ -254,7 +324,7 @@ export async function sendBatchEmail(subject: string, message: string) {
   const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (token) headers["Authorization"] = `Bearer ${token}`;
-  const res = await fetch(`${MISC_BASE}/send-maintenance-email`, {
+  const res = await fetch(`${MISC_BASE}/send-maintenance-email/`, {
     method: "POST",
     headers,
     body: JSON.stringify({ subject, message }),
@@ -286,7 +356,43 @@ export async function sendBatchNotification(title: string, message: string) {
   return res.json();
 }
 
-export async function fetchAllWebhookPayments() {
+export type StaffWebhook = {
+  id: number;
+  user: string;
+  event: string;
+  amount: string;
+  status: string;
+  data: Record<string, unknown> | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type WebhooksResponse = {
+  count: number;
+  currentPage: number;
+  totalPages: number;
+  nextPage: number | null;
+  previousPage: number | null;
+  data: StaffWebhook[];
+};
+
+export async function fetchWebhooks(params?: { page?: number; search?: string; filter?: string }) {
+  const searchParams = new URLSearchParams();
+  searchParams.append("page_size", "50");
+  if (params) {
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== "") searchParams.append(key, String(value));
+    });
+  }
+  const query = searchParams.toString();
+  return apiClient(`/webhooks/${query ? `?${query}` : ""}`, { method: "GET" }) as Promise<WebhooksResponse>;
+}
+
+export async function fetchWebhookDetail(id: string | number) {
+  return apiClient(`/webhooks/${id}`, { method: "GET" });
+}
+
+export async function fetchAllWebhookPayments(params?: { filter?: string }) {
   const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
 
   const headers: Record<string, string> = { "Content-Type": "application/json" };
@@ -294,11 +400,16 @@ export async function fetchAllWebhookPayments() {
     headers["Authorization"] = `Bearer ${token}`;
   }
 
-  const res = await fetch(`${process.env.NEXT_PUBLIC_API_BASE}/staff/all-webhook-payments/`, { headers });
+  let url = `${process.env.NEXT_PUBLIC_API_BASE}/staff/webhooks/`;
+  if (params?.filter) {
+    url += `?filter=${encodeURIComponent(params.filter)}`;
+  }
+
+  const res = await fetch(url, { headers });
   if (!res.ok) {
     throw new Error("Failed to fetch webhook payments");
   }
-  return res.json();
+  return res.json() as Promise<WebhooksResponse>;
 }
 
 export type UserListItem = {

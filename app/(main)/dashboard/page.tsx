@@ -41,7 +41,7 @@ type KycSubmissionEntry = {
   tier_3_verified?: boolean;
 };
 
-function TableCard({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
+function TableCard({ title, action, children }: { title: React.ReactNode; action?: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="col-span-12 lg:col-span-6 bg-surface-container-lowest bento-card rounded-xl overflow-hidden flex flex-col">
       <div className="p-4 border-b border-outline-variant flex justify-between items-center">
@@ -64,7 +64,7 @@ export default function DashboardPage() {
 
   useEffect(() => {
     fetchAllWebhookPayments()
-      .then((res) => setWebhooks(res.results.slice(0, 5)))
+      .then((res) => setWebhooks(res.data.slice(0, 5)))
       .catch(() => {})
       .finally(() => setLoading(false));
 
@@ -246,11 +246,11 @@ export default function DashboardPage() {
         </TableCard>
 
         <TableCard
-          title="Latest Webhook History"
+          title={<Link href="/webhooks" className="hover:text-secondary transition-colors">Latest Webhook History</Link>}
           action={
             <div className="flex items-center gap-2">
+              <Link href="/webhooks" className="text-secondary font-bold text-label-md hover:underline">View All</Link>
               <span className="px-2 py-0.5 rounded-full bg-primary text-on-primary text-[10px] font-bold">LIVE</span>
-              <a className="text-secondary font-bold text-label-md hover:underline" href="#">Debug Console</a>
             </div>
           }
         >
@@ -269,14 +269,24 @@ export default function DashboardPage() {
               </thead>
               <tbody className="divide-y divide-outline-variant">
                 {webhooks.map((item) => (
-                  <tr key={item.id} className="hover:bg-surface-container-low transition-colors">
-                    <td className="px-2 sm:px-4 py-2 sm:py-3 data-font text-body-sm font-bold text-primary">{item.user}</td>
-                    <td className="px-2 sm:px-4 py-2 sm:py-3 text-body-sm text-on-surface-variant">{item.event}</td>
-                    <td className="px-2 sm:px-4 py-2 sm:py-3">
-                      <StatusBadge status={item.status as "pending" | "verified" | "settled" | "flagged" | "failed" | "processing" | "active" | "suspended" | "completed"} />
+                  <tr key={item.id} className="hover:bg-surface-container-low transition-colors cursor-pointer">
+                    <td className="px-2 sm:px-4 py-2 sm:py-3 data-font text-body-sm font-bold text-primary">
+                      <Link href={`/webhooks/${item.id}`} className="block">{item.user}</Link>
                     </td>
-                    <td className="px-2 sm:px-4 py-2 sm:py-3 text-body-sm text-on-surface-variant text-right whitespace-nowrap">₦{parseFloat(item.amount).toLocaleString("en-NG", { minimumFractionDigits: 2 })}</td>
-                    <td className="px-2 sm:px-4 py-2 sm:py-3 text-body-sm text-on-surface-variant hidden sm:table-cell">{formatDate(item.created_at)}</td>
+                    <td className="px-2 sm:px-4 py-2 sm:py-3 text-body-sm text-on-surface-variant">
+                      <Link href={`/webhooks/${item.id}`} className="block">{item.event}</Link>
+                    </td>
+                    <td className="px-2 sm:px-4 py-2 sm:py-3">
+                      <Link href={`/webhooks/${item.id}`} className="block">
+                        <StatusBadge status={item.status as "pending" | "verified" | "settled" | "flagged" | "failed" | "processing" | "active" | "suspended" | "completed"} />
+                      </Link>
+                    </td>
+                    <td className="px-2 sm:px-4 py-2 sm:py-3 text-body-sm text-on-surface-variant text-right whitespace-nowrap">
+                      <Link href={`/webhooks/${item.id}`} className="block">₦{parseFloat(item.amount).toLocaleString("en-NG", { minimumFractionDigits: 2 })}</Link>
+                    </td>
+                    <td className="px-2 sm:px-4 py-2 sm:py-3 text-body-sm text-on-surface-variant hidden sm:table-cell">
+                      <Link href={`/webhooks/${item.id}`} className="block">{formatDate(item.created_at)}</Link>
+                    </td>
                   </tr>
                 ))}
               </tbody>

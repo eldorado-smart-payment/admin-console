@@ -1,5 +1,5 @@
 type StatusBadgeProps = {
-  status: "pending" | "verified" | "settled" | "flagged" | "failed" | "processing" | "active" | "suspended" | "completed" | "reversed";
+  status: "pending" | "verified" | "settled" | "flagged" | "failed" | "processing" | "active" | "suspended" | "completed" | "reversed" | "open" | "closed";
 };
 
 const statusStyles: Record<string, string> = {
@@ -13,6 +13,8 @@ const statusStyles: Record<string, string> = {
   reversed: "bg-[#FFF3E0] text-[#EF6C00]",
   active: "bg-green-50 text-green-700",
   suspended: "bg-error-container text-error",
+  open: "bg-[#E3F2FD] text-[#1565C0]",
+  closed: "bg-[#ECEFF1] text-[#546E7A]",
 };
 
 export function StatusBadge({ status }: StatusBadgeProps) {

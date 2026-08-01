@@ -74,6 +74,11 @@ export default function UserDetailPage() {
   const [submittingRestriction, setSubmittingRestriction] = useState(false);
   const [restrictionResult, setRestrictionResult] = useState<{ ok: boolean; msg: string } | null>(null);
 
+  const [showWalletModal, setShowWalletModal] = useState(false);
+  const [walletData, setWalletData] = useState<Record<string, unknown> | null>(null);
+  const [walletLoading, setWalletLoading] = useState(false);
+  const [walletError, setWalletError] = useState<string | null>(null);
+
   const userId = params?.id as string;
 
   useEffect(() => {
@@ -135,6 +140,29 @@ export default function UserDetailPage() {
       setEmailResult({ ok: false, msg: err instanceof Error ? err.message : "Failed to send email" });
     } finally {
       setSendingEmail(false);
+    }
+  }
+
+  async function handleCheckWalletFromBank() {
+    setWalletData(null);
+    setWalletError(null);
+    setWalletLoading(true);
+    setShowWalletModal(true);
+    try {
+      const token = localStorage.getItem("access_token");
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_BASE}/staff/users/wallet-details/${userId}/from-partnering-bank/`, {
+        method: "POST",
+        headers,
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.message || json.error || "Request failed");
+      setWalletData(json.data?.wallet_enquiry?.data || json);
+    } catch (err: unknown) {
+      setWalletError(err instanceof Error ? err.message : "Failed to fetch wallet details");
+    } finally {
+      setWalletLoading(false);
     }
   }
 
@@ -314,6 +342,16 @@ export default function UserDetailPage() {
                 Export Statement
               </button>
             </div>
+          </SectionCard>
+
+          <SectionCard title="Review" icon="rate_review">
+            <button
+              onClick={handleCheckWalletFromBank}
+              className="w-full py-2.5 px-4 border border-secondary text-secondary rounded-lg font-label-md flex items-center justify-center gap-2 hover:bg-secondary/5 transition-colors"
+            >
+              <Icon name="account_balance" className="text-[16px]" />
+              Check Wallet Detail From Bank
+            </button>
           </SectionCard>
 
           <SectionCard title="Restriction" icon="block">
@@ -560,6 +598,64 @@ export default function UserDetailPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {showWalletModal && (
+        <div
+          className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50"
+          onClick={() => !walletLoading && setShowWalletModal(false)}
+        >
+          <div
+            className="w-full max-w-xl bg-surface-container-lowest rounded-xl border border-outline-variant p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-lg bg-primary-fixed flex items-center justify-center">
+                  <Icon name="account_balance" className="text-primary" />
+                </div>
+                <div>
+                  <h3 className="text-headline-md text-primary">Wallet details from Bank</h3>
+                </div>
+              </div>
+              <button
+                onClick={() => !walletLoading && setShowWalletModal(false)}
+                className="p-1.5 rounded-full hover:bg-surface-container transition-colors text-on-surface-variant"
+              >
+                <Icon name="close" />
+              </button>
+            </div>
+
+            {walletLoading ? (
+              <div className="flex items-center justify-center py-12">
+                <span className="flex items-center gap-2 text-body-md text-on-surface-variant">
+                  <span className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+                  Fetching wallet details from bank...
+                </span>
+              </div>
+            ) : walletError ? (
+              <div className="px-4 py-3 rounded-lg text-body-sm flex items-start gap-2 bg-[#FFEBEE] text-[#C62828]">
+                <Icon name="error" className="text-[18px] shrink-0 mt-0.5" />
+                <span>{walletError}</span>
+              </div>
+            ) : walletData ? (
+              <div className="max-h-[500px] overflow-y-auto space-y-4">
+                {Object.entries(walletData).map(([key, value]) => (
+                  <div key={key} className="pb-3 border-b border-outline-variant/30 last:border-b-0">
+                    <p className="text-[11px] uppercase tracking-widest text-on-surface-variant mb-1">
+                      {key.replace(/([A-Z])/g, " $1").replace(/^./, (s) => s.toUpperCase())}
+                    </p>
+                    <p className="text-body-sm font-semibold text-primary font-mono break-all">
+                      {typeof value === "object" && value !== null
+                        ? JSON.stringify(value, null, 2)
+                        : String(value ?? "N/A")}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            ) : null}
           </div>
         </div>
       )}
