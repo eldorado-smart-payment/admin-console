@@ -444,15 +444,27 @@ export type UsersListResponse = {
 };
 
 export type LedgerEntry = {
+  id: number;
+  user: string;
   transaction_id: string;
-  balance_before: number;
-  balance_after: number;
-  type: "credit" | "debit";
-  transaction_type: "transfer" | "bill" | "reversed" | "funding";
+  amount: string;
+  balance_before: string;
+  balance_after: string;
+  transaction_type: string;
+  types: "credit" | "debit";
   created_at: string;
-  user: {
-    name: string;
-    email: string;
+  updated_at: string;
+};
+
+export type LedgerResponse = {
+  message: string;
+  data: {
+    count: number;
+    currentPage: number;
+    totalPages: number;
+    nextPage: number | null;
+    previousPage: number | null;
+    data: LedgerEntry[];
   };
 };
 
@@ -482,7 +494,6 @@ export type UserDetail = {
   incorrect_attempts: number;
   created_at: string;
   last_login: string;
-  ledger: LedgerEntry[];
 };
 
 export type UserDetailResponse = {
@@ -504,6 +515,10 @@ export async function fetchUsers(params?: { page?: number; search?: string; stat
 
 export async function fetchUserDetail(id: string | number) {
   return apiClient(`/users/user-detail/${id}/`, { method: "GET" }) as Promise<UserDetailResponse>;
+}
+
+export async function fetchUserLedger(id: string | number, page = 1, pageSize = 10) {
+  return apiClient(`/users/user-detail/${id}/ledger/?page=${page}&page_size=${pageSize}`, { method: "GET" }) as Promise<LedgerResponse>;
 }
 
 export async function updateUserRestriction(

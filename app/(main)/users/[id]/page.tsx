@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { fetchUserDetail, sendMailToUser, updateUserRestriction, type UserDetail as UserDetailType } from "@/lib/api";
+import { fetchUserDetail, fetchUserLedger, sendMailToUser, updateUserRestriction, type UserDetail as UserDetailType, type LedgerEntry } from "@/lib/api";
 import { Icon } from "@/components/ui/Icon";
 
 const statusStyles: Record<string, string> = {
@@ -79,6 +79,13 @@ export default function UserDetailPage() {
   const [walletLoading, setWalletLoading] = useState(false);
   const [walletError, setWalletError] = useState<string | null>(null);
 
+  const [ledger, setLedger] = useState<LedgerEntry[]>([]);
+  const [ledgerLoading, setLedgerLoading] = useState(true);
+  const [ledgerError, setLedgerError] = useState<string | null>(null);
+  const [ledgerPage, setLedgerPage] = useState(1);
+  const [ledgerTotalPages, setLedgerTotalPages] = useState(1);
+  const [ledgerCount, setLedgerCount] = useState(0);
+
   const userId = params?.id as string;
 
   useEffect(() => {
@@ -90,6 +97,37 @@ export default function UserDetailPage() {
       .catch((err) => setError(err instanceof Error ? err.message : "Failed to load user"))
       .finally(() => setLoading(false));
   }, [userId]);
+
+  useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+    fetchUserLedger(userId, ledgerPage)
+      .then((res) => {
+        if (cancelled) return;
+        setLedger(res.data.data);
+        setLedgerTotalPages(res.data.totalPages);
+        setLedgerCount(res.data.count);
+        setLedgerError(null);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setLedger([]);
+        setLedgerError(err instanceof Error ? err.message : "Failed to load ledger");
+      })
+      .finally(() => {
+        if (!cancelled) setLedgerLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, ledgerPage]);
+
+  function goToLedgerPage(page: number) {
+    if (page < 1 || page > ledgerTotalPages || page === ledgerPage) return;
+    setLedgerPage(page);
+    setLedgerLoading(true);
+    setLedgerError(null);
+  }
 
   function openEmailModal() {
     setEmailSubject("");
@@ -259,41 +297,84 @@ export default function UserDetailPage() {
                     <th className="pb-2 pr-3">User</th>
                     <th className="pb-2 pr-3">Type</th>
                     <th className="pb-2 pr-3">Transaction Type</th>
+                    <th className="pb-2 pr-3 text-right">Amount</th>
                     <th className="pb-2 pr-3 text-right">Balance Before</th>
                     <th className="pb-2 pr-3 text-right">Balance After</th>
                     <th className="pb-2 pr-3 text-right">Date</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-outline-variant/50">
-                  {(user.ledger ?? []).map((entry) => (
-                    <tr key={entry.transaction_id} className="hover:bg-surface-container/50 transition-colors">
-                      <td className="py-2.5 pr-3 text-[11px] font-mono text-outline">{entry.transaction_id}</td>
-                      <td className="py-2.5 pr-3">
-                        <p className="text-body-sm font-semibold text-primary">{entry.user.name}</p>
-                        <p className="text-[10px] text-outline">{entry.user.email}</p>
-                      </td>
-                      <td className="py-2.5 pr-3">
-                        <span className={`px-2 py-0.5 text-[9px] font-bold rounded-full uppercase ${
-                          entry.type === "credit" ? "bg-[#E8F5E9] text-[#2E7D32]" : "bg-[#FFEBEE] text-[#C62828]"
-                        }`}>
-                          {entry.type}
-                        </span>
-                      </td>
-                      <td className="py-2.5 pr-3">
-                        <span className={`px-2 py-0.5 text-[9px] font-bold rounded-full uppercase ${txnTypeStyles[entry.transaction_type] || ""}`}>
-                          {entry.transaction_type}
-                        </span>
-                      </td>
-                      <td className="py-2.5 pr-3 text-body-sm font-mono text-right text-on-surface-variant">{formatCurrency(entry.balance_before)}</td>
-                      <td className="py-2.5 pr-3 text-body-sm font-mono text-right text-primary font-semibold">{formatCurrency(entry.balance_after)}</td>
-                      <td className="py-2.5 text-right text-[11px] text-on-surface-variant whitespace-nowrap">
-                        {formatDate(entry.created_at)}
+                  {ledgerLoading ? (
+                    <tr>
+                      <td colSpan={8} className="py-6 text-center text-body-sm text-on-surface-variant">
+                        Loading ledger entries...
                       </td>
                     </tr>
-                  ))}
+                  ) : ledgerError ? (
+                    <tr>
+                      <td colSpan={8} className="py-6 text-center text-body-sm text-error">{ledgerError}</td>
+                    </tr>
+                  ) : ledger.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="py-6 text-center text-body-sm text-on-surface-variant">
+                        No ledger entries found.
+                      </td>
+                    </tr>
+                  ) : (
+                    ledger.map((entry) => (
+                      <tr key={entry.transaction_id} className="hover:bg-surface-container/50 transition-colors">
+                        <td className="py-2.5 pr-3 text-[11px] font-mono text-outline">{entry.transaction_id}</td>
+                        <td className="py-2.5 pr-3">
+                          <p className="text-body-sm font-semibold text-primary">{entry.user}</p>
+                        </td>
+                        <td className="py-2.5 pr-3">
+                          <span className={`px-2 py-0.5 text-[9px] font-bold rounded-full uppercase ${
+                            entry.types === "credit" ? "bg-[#E8F5E9] text-[#2E7D32]" : "bg-[#FFEBEE] text-[#C62828]"
+                          }`}>
+                            {entry.types}
+                          </span>
+                        </td>
+                        <td className="py-2.5 pr-3">
+                          <span className={`px-2 py-0.5 text-[9px] font-bold rounded-full uppercase ${txnTypeStyles[entry.transaction_type] || ""}`}>
+                            {entry.transaction_type}
+                          </span>
+                        </td>
+                        <td className="py-2.5 pr-3 text-body-sm font-mono text-right text-on-surface-variant">{formatCurrency(Number(entry.amount))}</td>
+                        <td className="py-2.5 pr-3 text-body-sm font-mono text-right text-on-surface-variant">{formatCurrency(Number(entry.balance_before))}</td>
+                        <td className="py-2.5 pr-3 text-body-sm font-mono text-right text-primary font-semibold">{formatCurrency(Number(entry.balance_after))}</td>
+                        <td className="py-2.5 text-right text-[11px] text-on-surface-variant whitespace-nowrap">
+                          {formatDate(entry.created_at)}
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
+
+            {!ledgerLoading && !ledgerError && ledger.length > 0 && (
+              <div className="mt-4 flex items-center justify-between">
+                <p className="text-[11px] text-on-surface-variant">
+                  {ledgerCount.toLocaleString()} entries · Page {ledgerPage} of {ledgerTotalPages}
+                </p>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => goToLedgerPage(ledgerPage - 1)}
+                    disabled={ledgerPage <= 1}
+                    className="px-3 py-1.5 border border-outline-variant rounded-lg text-[11px] font-bold uppercase tracking-wider hover:bg-surface-container transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    Prev
+                  </button>
+                  <button
+                    onClick={() => goToLedgerPage(ledgerPage + 1)}
+                    disabled={ledgerPage >= ledgerTotalPages}
+                    className="px-3 py-1.5 border border-outline-variant rounded-lg text-[11px] font-bold uppercase tracking-wider hover:bg-surface-container transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            )}
           </SectionCard>
         </div>
 
