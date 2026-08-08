@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { fetchUserDetail, fetchUserLedger, sendMailToUser, updateUserRestriction, type UserDetail as UserDetailType, type LedgerEntry } from "@/lib/api";
+import { fetchUserDetail, fetchUserLedger, reconcileUserWallet, sendMailToUser, updateUserRestriction, type UserDetail as UserDetailType, type LedgerEntry } from "@/lib/api";
 import { Icon } from "@/components/ui/Icon";
 
 const statusStyles: Record<string, string> = {
@@ -78,6 +78,9 @@ export default function UserDetailPage() {
   const [walletData, setWalletData] = useState<Record<string, unknown> | null>(null);
   const [walletLoading, setWalletLoading] = useState(false);
   const [walletError, setWalletError] = useState<string | null>(null);
+
+  const [reconciling, setReconciling] = useState(false);
+  const [reconcileResult, setReconcileResult] = useState<{ ok: boolean; msg: string } | null>(null);
 
   const [ledger, setLedger] = useState<LedgerEntry[]>([]);
   const [ledgerLoading, setLedgerLoading] = useState(true);
@@ -201,6 +204,20 @@ export default function UserDetailPage() {
       setWalletError(err instanceof Error ? err.message : "Failed to fetch wallet details");
     } finally {
       setWalletLoading(false);
+    }
+  }
+
+  async function handleReconcileBalance() {
+    if (!user) return;
+    setReconcileResult(null);
+    setReconciling(true);
+    try {
+      const res = await reconcileUserWallet(Number(user.id));
+      setReconcileResult({ ok: true, msg: res.message || "Balance reconciled successfully." });
+    } catch (err: unknown) {
+      setReconcileResult({ ok: false, msg: err instanceof Error ? err.message : "Failed to reconcile balance" });
+    } finally {
+      setReconciling(false);
     }
   }
 
@@ -426,13 +443,40 @@ export default function UserDetailPage() {
           </SectionCard>
 
           <SectionCard title="Review" icon="rate_review">
-            <button
-              onClick={handleCheckWalletFromBank}
-              className="w-full py-2.5 px-4 border border-secondary text-secondary rounded-lg font-label-md flex items-center justify-center gap-2 hover:bg-secondary/5 transition-colors"
-            >
-              <Icon name="account_balance" className="text-[16px]" />
-              Check Wallet Detail From Bank
-            </button>
+            <div className="space-y-2">
+              <button
+                onClick={handleCheckWalletFromBank}
+                className="w-full py-2.5 px-4 border border-secondary text-secondary rounded-lg font-label-md flex items-center justify-center gap-2 hover:bg-secondary/5 transition-colors"
+              >
+                <Icon name="account_balance" className="text-[16px]" />
+                Check Wallet Detail From Bank
+              </button>
+              <button
+                onClick={handleReconcileBalance}
+                disabled={reconciling}
+                className="w-full py-2.5 px-4 border border-secondary text-secondary rounded-lg font-label-md flex items-center justify-center gap-2 hover:bg-secondary/5 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+              >
+                {reconciling ? (
+                  <span className="flex items-center gap-2">
+                    <span className="w-4 h-4 border-2 border-secondary border-t-transparent rounded-full animate-spin" />
+                    Reconciling...
+                  </span>
+                ) : (
+                  <>
+                    <Icon name="sync" className="text-[16px]" />
+                    Reconcile Balance
+                  </>
+                )}
+              </button>
+              {reconcileResult && (
+                <div className={`px-4 py-3 rounded-lg text-body-sm flex items-start gap-2 ${
+                  reconcileResult.ok ? "bg-[#E8F5E9] text-[#2E7D32]" : "bg-[#FFEBEE] text-[#C62828]"
+                }`}>
+                  <Icon name={reconcileResult.ok ? "check_circle" : "error"} className="text-[18px] shrink-0 mt-0.5" />
+                  <span>{reconcileResult.msg}</span>
+                </div>
+              )}
+            </div>
           </SectionCard>
 
           <SectionCard title="Restriction" icon="block">

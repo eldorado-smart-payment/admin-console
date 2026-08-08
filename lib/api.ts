@@ -239,6 +239,7 @@ export type TransactionEntry = {
   narration?: string | null;
   timestamp: string;
   date: number;
+  response?: Record<string, unknown> | null;
 };
 
 export type TransactionsResponse = {
@@ -528,6 +529,13 @@ export async function updateUserRestriction(
   return apiClient(`/users/user-detail/${id}/restriction/`, {
     method: "PATCH",
     body: data,
+  });
+}
+
+export async function reconcileUserWallet(userId: number) {
+  return apiClient("/users/reconcile-user-wallet/", {
+    method: "POST",
+    body: { user_id: userId },
   });
 }
 

@@ -20,6 +20,33 @@ function formatCurrency(amount: number) {
   return `₦${Math.abs(amount).toLocaleString("en-NG", { minimumFractionDigits: 2 })}`;
 }
 
+function MetadataTree({ data }: { data: Record<string, unknown> }) {
+  return (
+    <div className="space-y-3">
+      {Object.entries(data).map(([key, value]) => (
+        <div key={key}>
+          <p className="text-[11px] uppercase tracking-widest text-on-surface-variant">
+            {key.replace(/([A-Z])/g, " $1").replace(/^./, (s) => s.toUpperCase())}
+          </p>
+          {typeof value === "object" && value !== null && !Array.isArray(value) ? (
+            <div className="ml-3 mt-1 border-l border-outline-variant pl-3 pt-1 space-y-3">
+              <MetadataTree data={value as Record<string, unknown>} />
+            </div>
+          ) : (
+            <p className="text-[13px] font-semibold text-on-surface font-mono break-all">
+              {typeof value === "boolean"
+                ? String(value)
+                : Array.isArray(value)
+                  ? JSON.stringify(value)
+                  : String(value ?? "N/A")}
+            </p>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function TransactionDetailPage() {
   const params = useParams();
   const router = useRouter();
@@ -327,6 +354,13 @@ export default function TransactionDetailPage() {
             </div>
           </div>
         </div>
+
+        {tx.response && (
+          <div className="lg:col-span-4 bg-surface-container-lowest rounded-xl border border-outline-variant p-4 shadow-sm">
+            <h4 className="font-label-md text-primary mb-4 border-b border-outline-variant pb-2">Transaction Response Metadata</h4>
+            <MetadataTree data={tx.response} />
+          </div>
+        )}
       </div>
 
       <footer className="mt-6 border-t border-outline-variant pt-4 flex flex-col md:flex-row justify-between items-center gap-3">

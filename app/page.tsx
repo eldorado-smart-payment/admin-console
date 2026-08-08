@@ -38,7 +38,7 @@ export default function LoginPage() {
   return (
     <AuthShell
       title="Secure Sign In"
-      subtitle="Access your pdashboard securely by signing in with your credentials. If you have multi-factor authentication enabled, please complete the verification process."
+      subtitle="Access your dashboard securely by signing in with your credentials. If you have multi-factor authentication enabled, please complete the verification process."
     >
       <LoginForm />
     </AuthShell>
