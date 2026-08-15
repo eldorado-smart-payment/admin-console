@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { fetchUserDetail, fetchUserLedger, reconcileUserWallet, sendMailToUser, updateUserRestriction, type UserDetail as UserDetailType, type LedgerEntry } from "@/lib/api";
+import { fetchUserDetail, fetchUserLedger, reconcileUserWallet, sendMailToUser, updateUserRestriction, downloadUserTransactionStatement, type UserDetail as UserDetailType, type LedgerEntry, type StatementFileFormat } from "@/lib/api";
 import { Icon } from "@/components/ui/Icon";
 
 const statusStyles: Record<string, string> = {
@@ -81,6 +81,13 @@ export default function UserDetailPage() {
 
   const [reconciling, setReconciling] = useState(false);
   const [reconcileResult, setReconcileResult] = useState<{ ok: boolean; msg: string } | null>(null);
+
+  const [showStatementModal, setShowStatementModal] = useState(false);
+  const [statementStartDate, setStatementStartDate] = useState("");
+  const [statementEndDate, setStatementEndDate] = useState("");
+  const [statementFormat, setStatementFormat] = useState<StatementFileFormat>("xlsx");
+  const [downloadingStatement, setDownloadingStatement] = useState(false);
+  const [statementResult, setStatementResult] = useState<{ ok: boolean; msg: string } | null>(null);
 
   const [ledger, setLedger] = useState<LedgerEntry[]>([]);
   const [ledgerLoading, setLedgerLoading] = useState(true);
@@ -218,6 +225,43 @@ export default function UserDetailPage() {
       setReconcileResult({ ok: false, msg: err instanceof Error ? err.message : "Failed to reconcile balance" });
     } finally {
       setReconciling(false);
+    }
+  }
+
+  function openStatementModal() {
+    const end = new Date();
+    const start = new Date();
+    start.setDate(start.getDate() - 30);
+    const toInput = (d: Date) => d.toISOString().split("T")[0];
+    setStatementStartDate(toInput(start));
+    setStatementEndDate(toInput(end));
+    setStatementFormat("xlsx");
+    setStatementResult(null);
+    setShowStatementModal(true);
+  }
+
+  async function handleStatementDownload(e: React.FormEvent) {
+    e.preventDefault();
+    if (!user) return;
+    if (statementEndDate < statementStartDate) {
+      setStatementResult({ ok: false, msg: "End date cannot be before start date." });
+      return;
+    }
+    setStatementResult(null);
+    setDownloadingStatement(true);
+    try {
+      await downloadUserTransactionStatement({
+        start_date: statementStartDate,
+        end_date: statementEndDate,
+        user_id: user.id,
+        file_format: statementFormat,
+      });
+      setStatementResult({ ok: true, msg: "Statement downloaded successfully." });
+      setTimeout(() => setShowStatementModal(false), 1500);
+    } catch (err: unknown) {
+      setStatementResult({ ok: false, msg: err instanceof Error ? err.message : "Failed to download statement" });
+    } finally {
+      setDownloadingStatement(false);
     }
   }
 
@@ -435,7 +479,7 @@ export default function UserDetailPage() {
                 <Icon name="mail" className="text-[16px]" />
                 Send Email
               </button>
-              <button className="w-full py-2.5 px-4 border border-outline-variant rounded-lg font-label-md flex items-center justify-center gap-2 hover:bg-surface-container transition-colors">
+              <button onClick={openStatementModal} className="w-full py-2.5 px-4 border border-outline-variant rounded-lg font-label-md flex items-center justify-center gap-2 hover:bg-surface-container transition-colors">
                 <Icon name="download" className="text-[16px]" />
                 Export Statement
               </button>
@@ -585,6 +629,119 @@ export default function UserDetailPage() {
                     <>
                       <Icon name="send" className="text-[16px]" />
                       Send Email
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {showStatementModal && (
+        <div
+          className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50"
+          onClick={() => !downloadingStatement && setShowStatementModal(false)}
+        >
+          <div
+            className="w-full max-w-md bg-surface-container-lowest rounded-xl border border-outline-variant p-6 shadow-xl"
+            style={{ animation: "modalIn 0.25s ease-out" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-lg bg-primary-fixed flex items-center justify-center">
+                  <Icon name="download" className="text-primary" />
+                </div>
+                <div>
+                  <h3 className="text-headline-md text-primary">Export Statement</h3>
+                  <p className="text-body-sm text-on-surface-variant">{user.name} · ID: #{user.id}</p>
+                </div>
+              </div>
+              <button
+                onClick={() => !downloadingStatement && setShowStatementModal(false)}
+                className="p-1.5 rounded-full hover:bg-surface-container transition-colors text-on-surface-variant"
+              >
+                <Icon name="close" />
+              </button>
+            </div>
+
+            <form onSubmit={handleStatementDownload} className="space-y-4">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-label-md text-on-surface-variant block mb-1">Start Date</label>
+                  <input
+                    type="date"
+                    className="w-full px-4 py-2.5 text-body-md border border-outline-variant rounded-lg bg-surface-container-lowest focus:outline-none focus:border-primary transition-colors"
+                    value={statementStartDate}
+                    onChange={(e) => setStatementStartDate(e.target.value)}
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="font-label-md text-on-surface-variant block mb-1">End Date</label>
+                  <input
+                    type="date"
+                    className="w-full px-4 py-2.5 text-body-md border border-outline-variant rounded-lg bg-surface-container-lowest focus:outline-none focus:border-primary transition-colors"
+                    value={statementEndDate}
+                    onChange={(e) => setStatementEndDate(e.target.value)}
+                    required
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="font-label-md text-on-surface-variant block mb-1">File Format</label>
+                <div className="grid grid-cols-3 gap-2">
+                  {(["xlsx", "pdf", "csv"] as StatementFileFormat[]).map((format) => (
+                    <button
+                      key={format}
+                      type="button"
+                      onClick={() => setStatementFormat(format)}
+                      className={`py-2 px-3 rounded-lg font-label-md uppercase transition-all duration-200 ${
+                        statementFormat === format
+                          ? "bg-primary text-on-primary shadow-sm scale-[1.02]"
+                          : "bg-surface-container text-on-surface-variant hover:bg-surface-container-hover"
+                      }`}
+                    >
+                      {format}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {statementResult && (
+                <div className={`px-4 py-3 rounded-lg text-body-sm flex items-start gap-2 ${
+                  statementResult.ok ? "bg-[#E8F5E9] text-[#2E7D32]" : "bg-[#FFEBEE] text-[#C62828]"
+                }`}>
+                  <Icon name={statementResult.ok ? "check_circle" : "error"} className="text-[18px] shrink-0 mt-0.5" />
+                  <span>{statementResult.msg}</span>
+                </div>
+              )}
+
+              <div className="flex justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowStatementModal(false)}
+                  disabled={downloadingStatement}
+                  className="px-4 py-2.5 border border-outline-variant rounded-lg font-label-md hover:bg-surface-container transition-colors disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={downloadingStatement || !statementStartDate || !statementEndDate}
+                  className="px-5 py-2.5 bg-primary text-on-primary rounded-lg font-label-md flex items-center gap-2 hover:opacity-90 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {downloadingStatement ? (
+                    <span className="flex items-center gap-2">
+                      <span className="w-4 h-4 border-2 border-on-primary border-t-transparent rounded-full animate-spin" />
+                      Downloading...
+                    </span>
+                  ) : (
+                    <>
+                      <Icon name="download" className="text-[16px]" />
+                      Download
                     </>
                   )}
                 </button>

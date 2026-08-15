@@ -539,6 +539,49 @@ export async function reconcileUserWallet(userId: number) {
   });
 }
 
+export type StatementFileFormat = "xlsx" | "pdf" | "csv";
+
+export async function downloadUserTransactionStatement(params: {
+  start_date: string;
+  end_date: string;
+  user_id: string | number;
+  file_format: StatementFileFormat;
+}) {
+  const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
+  const headers: Record<string, string> = {};
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+
+  const searchParams = new URLSearchParams({
+    start_date: params.start_date,
+    end_date: params.end_date,
+    user_id: String(params.user_id),
+    file_format: params.file_format,
+  });
+
+  const res = await fetch(`${API_BASE}/transactions/statement/?${searchParams.toString()}`, { headers });
+
+  if (!res.ok) {
+    let msg = "Failed to download statement";
+    try {
+      const json = await res.json();
+      msg = json.message || json.error || msg;
+    } catch {
+      /* ignore */
+    }
+    throw new Error(msg);
+  }
+
+  const blob = await res.blob();
+  const url = window.URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `transaction_statement_${params.user_id}_${params.start_date}_${params.end_date}.${params.file_format}`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.URL.revokeObjectURL(url);
+}
+
 export async function sendMailToUser(email: string, subject: string, message: string) {
   const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
   const headers: Record<string, string> = { "Content-Type": "application/json" };
