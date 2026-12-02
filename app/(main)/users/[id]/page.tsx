@@ -667,7 +667,7 @@ export default function UserDetailPage() {
             </div>
 
             <form onSubmit={handleStatementDownload} className="space-y-4">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="font-label-md text-on-surface-variant block mb-1">Start Date</label>
                   <input

@@ -71,7 +71,7 @@ export default function TransactionsPage() {
 
   return (
     <>
-      <div className="mb-4 flex justify-between items-end">
+      <div className="mb-4 flex flex-col sm:flex-row gap-3 sm:justify-between sm:items-end">
         <div>
           <nav className="flex gap-1 text-[10px] text-outline mb-1 uppercase tracking-widest font-semibold">
             <span>Terminal</span>

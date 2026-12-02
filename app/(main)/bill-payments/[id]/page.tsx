@@ -4,7 +4,7 @@ export default function BillPaymentDetailPage() {
   return (
     <>
       <header className="flex items-center gap-4 mb-4">
-        <button className="text-primary hover:bg-surface-container-low p-2 rounded-full transition-colors">
+        <button className="text-primary hover:bg-surface-container-low p-2 rounded-full transition-colors" aria-label="Back">
           <Icon name="arrow_back" />
         </button>
         <h2 className="text-headline-md font-bold text-primary">Bill Details</h2>
@@ -20,7 +20,7 @@ export default function BillPaymentDetailPage() {
         </nav>
 
         <div className="grid grid-cols-12 gap-4">
-          <div className="col-span-8 space-y-4">
+          <div className="col-span-12 lg:col-span-8 space-y-4">
             <div className="bg-surface-container-lowest border border-outline-variant rounded-xl p-8 relative overflow-hidden">
               <div className="flex justify-between items-start mb-6">
                 <div className="flex gap-4 items-center">
@@ -104,7 +104,7 @@ export default function BillPaymentDetailPage() {
             </div>
           </div>
 
-          <div className="col-span-4 space-y-4">
+          <div className="col-span-12 lg:col-span-4 space-y-4">
             <div className="bg-primary text-on-primary rounded-xl p-4 shadow-xl shadow-primary/10">
               <h5 className="text-headline-md text-secondary-fixed mb-3">Manage Bill</h5>
               <div className="space-y-2">

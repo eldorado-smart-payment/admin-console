@@ -62,7 +62,7 @@ export default function UsersListPage() {
 
   return (
     <>
-      <div className="flex justify-between items-end mb-6">
+      <div className="flex flex-col sm:flex-row gap-3 sm:justify-between sm:items-end mb-6">
         <div>
           <h2 className="text-headline-lg text-primary">User Management</h2>
           <p className="text-body-md text-on-surface-variant">

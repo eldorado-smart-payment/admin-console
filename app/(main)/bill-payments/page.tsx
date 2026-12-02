@@ -14,7 +14,7 @@ const statusColors: Record<string, string> = {
 export default function BillPaymentsPage() {
   return (
     <>
-      <div className="flex justify-between items-end">
+      <div className="flex flex-col sm:flex-row gap-3 sm:justify-between sm:items-end">
         <div>
           <h2 className="text-headline-lg text-on-surface">Bill Payment Hub</h2>
           <p className="text-on-surface-variant">Manage corporate liabilities and institutional disbursements</p>

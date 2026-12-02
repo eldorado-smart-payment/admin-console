@@ -18,39 +18,49 @@ type TopBarProps = {
   title?: string;
   showBack?: boolean;
   user?: TopBarUser | null;
-  onToggleSidebar?: () => void;
-  sidebarOpen?: boolean;
+  mobileOpen?: boolean;
+  collapsed?: boolean;
+  onToggleMobile?: () => void;
+  onToggleCollapsed?: () => void;
 };
 
-export function TopBar({ title, showBack, user, onToggleSidebar, sidebarOpen }: TopBarProps) {
+export function TopBar({ title, showBack, user, mobileOpen, collapsed, onToggleMobile, onToggleCollapsed }: TopBarProps) {
   const initials = user
     ? `${user.first_name?.charAt(0) ?? ""}${user.last_name?.charAt(0) ?? ""}`.toUpperCase() || "?"
     : "?";
 
   return (
-    <header className={`fixed top-0 right-0 z-30 bg-primary shadow-sm border-b border-white/10 h-16 flex justify-between items-center px-6 py-2 transition-all duration-300 ${sidebarOpen ? "left-64" : "left-0"}`}>
-      <div className="flex items-center gap-4 flex-1">
+    <header
+      className={`fixed top-0 right-0 left-0 z-30 bg-primary shadow-sm border-b border-white/10 h-16 flex justify-between items-center gap-2 px-3 sm:px-6 py-2 transition-[left] duration-300 ${
+        collapsed ? "lg:left-0" : "lg:left-64"
+      }`}
+    >
+      <div className="flex items-center gap-2 sm:gap-4 flex-1 min-w-0">
         <button
           className="text-white/70 hover:text-white transition-colors lg:hidden"
-          onClick={onToggleSidebar}
+          onClick={onToggleMobile}
+          aria-label={mobileOpen ? "Close menu" : "Open menu"}
+          aria-expanded={!!mobileOpen}
         >
-          <Icon name={sidebarOpen ? "close" : "menu"} />
+          <Icon name={mobileOpen ? "close" : "menu"} />
         </button>
         <button
           className="text-white/70 hover:text-white transition-colors hidden lg:block"
-          onClick={onToggleSidebar}
+          onClick={onToggleCollapsed}
+          aria-label={collapsed ? "Show menu" : "Hide menu"}
+          aria-expanded={!collapsed}
         >
-          <Icon name={sidebarOpen ? "close" : "menu"} />
+          <Icon name={collapsed ? "menu" : "menu_open"} />
         </button>
         {showBack && (
-          <button className="text-white/70 hover:text-white transition-colors">
+          <button className="text-white/70 hover:text-white transition-colors" aria-label="Back">
             <Icon name="arrow_back" />
           </button>
         )}
         {title && (
-          <h2 className="text-headline-md font-bold text-white">{title}</h2>
+          <h2 className="text-headline-md font-bold text-white truncate">{title}</h2>
         )}
-        <div className="relative w-96">
+        <div className="relative hidden md:block w-full max-w-96">
           <Icon
             name="search"
             className="absolute left-3 top-1/2 -translate-y-1/2 text-white/50"
@@ -63,28 +73,28 @@ export function TopBar({ title, showBack, user, onToggleSidebar, sidebarOpen }: 
         </div>
       </div>
 
-      <div className="flex items-center gap-4">
-        <div className="flex items-center gap-3">
-          <button className="relative p-1.5 text-white/70 hover:text-white transition-colors">
+      <div className="flex items-center gap-2 sm:gap-4 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-3">
+          <button className="relative p-1.5 text-white/70 hover:text-white transition-colors" aria-label="Notifications">
             <Icon name="notifications" />
             <span className="absolute top-1 right-1 w-2 h-2 bg-error rounded-full" />
           </button>
-          <button className="p-1.5 text-white/70 hover:text-white transition-colors">
+          <button className="hidden sm:block p-1.5 text-white/70 hover:text-white transition-colors" aria-label="Help">
             <Icon name="help_outline" />
           </button>
         </div>
 
-        <button className="bg-secondary-container text-on-secondary-container px-4 py-1.5 rounded-lg font-bold text-body-sm hover:opacity-90 transition-opacity">
+        <button className="hidden md:block bg-secondary-container text-on-secondary-container px-4 py-1.5 rounded-lg font-bold text-body-sm hover:opacity-90 transition-opacity">
           New Transaction
         </button>
 
-        <div className="flex items-center gap-2 pl-4 border-l border-white/10">
+        <div className="flex items-center gap-2 pl-2 sm:pl-4 border-l border-white/10">
           {user && (
-            <div className="text-right">
-              <p className="font-bold text-body-sm leading-none text-white">
+            <div className="text-right hidden lg:block max-w-48">
+              <p className="font-bold text-body-sm leading-none text-white truncate">
                 {user.first_name} {user.last_name}
               </p>
-              <p className="text-label-md text-white/60">{user.email}</p>
+              <p className="text-label-md text-white/60 truncate">{user.email}</p>
             </div>
           )}
           <div className="relative shrink-0">

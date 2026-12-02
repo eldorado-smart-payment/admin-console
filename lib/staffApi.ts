@@ -1,0 +1,856 @@
+/**
+ * Typed client for the staff API contract (api_contract.md):
+ * admin users, roles, permissions, finance audit, banks and audit logs.
+ */
+import { apiClient, apiRequest, apiUpload, downloadExport } from "@/lib/api";
+import { toQuery } from "@/lib/format";
+
+type Query = Record<string, string | number | boolean | undefined | null>;
+
+export type Envelope<T> = { message: string; data: T };
+
+export type Paginated<T> = {
+  count: number;
+  currentPage: number;
+  totalPages: number;
+  nextPage: number | null;
+  previousPage: number | null;
+  data: T[];
+};
+
+export type Money = number;
+export type ExportFormat = "csv" | "xlsx";
+export type Mode = "set" | "add" | "remove";
+
+async function get<T>(path: string, query?: Query): Promise<T> {
+  const res = (await apiClient(`${path}${toQuery(query)}`, { method: "GET" })) as Envelope<T>;
+  return res.data;
+}
+
+async function send<T>(method: string, path: string, body?: unknown): Promise<Envelope<T>> {
+  return (await apiClient(path, { method, body })) as Envelope<T>;
+}
+
+/** Download an export for a GET endpoint with the given filters. */
+export function exportFile(path: string, query: Query, format: ExportFormat, name: string) {
+  return downloadExport(`${path}${toQuery(query)}`, format, name);
+}
+
+// ─── Enumerations (§18) ─────────────────────────────────────────────────────
+
+export const PROVIDERS = ["9psb", "flutterwave", "interswitch"] as const;
+export const CHANNELS = [
+  "interbank_transfer", "p2p", "va_inflow", "wallet_inflow", "bill_airtime", "bill_data", "bill_other",
+  "card_topup_local", "card_topup_intl", "refund", "manual_adjustment",
+] as const;
+export const DIRECTIONS = ["inflow", "outflow", "internal"] as const;
+export const ENTRY_STATUSES = ["pending", "completed", "reversed", "failed"] as const;
+export const SETTLEMENT_STATUSES = ["unsettled", "settled", "mismatch", "not_applicable"] as const;
+export const COST_SOURCES = ["settlement", "response", "schedule", "unknown"] as const;
+export const EXCEPTION_TYPES = [
+  "missing_internal", "missing_provider", "amount_mismatch", "fee_mismatch", "stuck_pending", "balance_variance",
+] as const;
+export const EXCEPTION_STATUSES = ["open", "resolved", "ignored"] as const;
+export const ADJUSTMENT_TYPES = ["credit", "debit"] as const;
+export const ADJUSTMENT_STATUSES = ["pending", "processing", "completed", "failed", "unknown"] as const;
+export const ADMIN_ROLES = ["CTO", "COO", "CFO", "CMO"] as const;
+export const DEPARTMENTS = ["technology", "operations", "finance", "marketing"] as const;
+export const ACCOUNT_ROLES = [
+  "static_va", "wallet_account", "merchant_disbursement", "operational", "flutterwave_balance", "interswitch_merchant",
+] as const;
+export const ENTRY_KINDS = ["principal", "refund"] as const;
+export const SETTLEMENT_SOURCES = ["upload", "api"] as const;
+export const SETTLEMENT_BATCH_STATUSES = ["parsed", "reconciled", "failed"] as const;
+export const MATCH_STATUSES = ["unmatched", "matched", "amount_mismatch", "missing_internal"] as const;
+export const FEE_TYPES = ["flat", "percent", "percent_capped"] as const;
+
+// ─── Set password (§4.5, public) ────────────────────────────────────────────
+
+export async function setPassword(body: { uid: string; token: string; password: string; confirm_password: string }) {
+  return (await apiClient("/admin/set-password/", { method: "POST", body, auth: false })) as { message: string };
+}
+
+// ─── Admin users (§4) ───────────────────────────────────────────────────────
+
+export type RoleRef = { id: number; name: string };
+
+export type AdminProfile = {
+  role: string | null;
+  label: string;
+  departments: string[];
+  is_active: boolean;
+  is_suspended: boolean;
+  is_on_leave: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type AdminUser = {
+  id: number;
+  email: string;
+  username: string;
+  first_name: string;
+  last_name: string;
+  phone_number: string | null;
+  is_active: boolean;
+  is_superuser: boolean;
+  invitation_pending: boolean;
+  last_login: string | null;
+  date_joined: string;
+  profile: AdminProfile | null;
+  roles: RoleRef[];
+  permissions: string[];
+  effective_permissions?: string[];
+};
+
+export type AdminUserFilters = {
+  page?: number;
+  page_size?: number;
+  search?: string;
+  is_active?: string;
+  role?: string;
+  group?: string | number;
+  invitation_pending?: string;
+};
+
+export type InviteAdminPayload = {
+  email: string;
+  first_name: string;
+  last_name: string;
+  phone_number?: string;
+  role?: string;
+  label?: string;
+  departments?: string[];
+  roles?: number[];
+  permissions?: (string | number)[];
+};
+
+export type UpdateAdminPayload = Partial<{
+  first_name: string;
+  last_name: string;
+  phone_number: string;
+  role: string | null;
+  label: string;
+  departments: string[];
+  is_active: boolean;
+  is_suspended: boolean;
+  is_on_leave: boolean;
+}>;
+
+export const listAdminUsers = (q: AdminUserFilters = {}) => get<Paginated<AdminUser>>("/admin/", q);
+export const getAdminUser = (id: number | string) => get<AdminUser>(`/admin/${id}/`);
+export const inviteAdminUser = (body: InviteAdminPayload) => send<AdminUser>("POST", "/admin/", body);
+export const updateAdminUser = (id: number | string, body: UpdateAdminPayload) =>
+  send<AdminUser>("PATCH", `/admin/${id}/`, body);
+export const resendInvite = (id: number | string) => send<undefined>("POST", `/admin/${id}/resend-invite/`);
+export const setAdminRoles = (id: number | string, roles: number[], mode: Mode = "set") =>
+  send<AdminUser>("POST", `/admin/${id}/roles/`, { roles, mode });
+export const setAdminPermissions = (id: number | string, permissions: (string | number)[], mode: Mode = "add") =>
+  send<AdminUser>("POST", `/admin/${id}/permissions/`, { permissions, mode });
+
+// ─── Roles (§5) ─────────────────────────────────────────────────────────────
+
+export type RoleMember = { id: number; email: string; first_name: string; last_name: string };
+
+export type Role = {
+  id: number;
+  name: string;
+  permission_list: string[];
+  member_count: number;
+  members?: RoleMember[];
+};
+
+export const listRoles = (q: { page?: number; page_size?: number; search?: string } = {}) =>
+  get<Paginated<Role>>("/roles/", q);
+export const getRole = (id: number | string) => get<Role>(`/roles/${id}/`);
+export const createRole = (body: { name: string; permissions?: (string | number)[] }) =>
+  send<Role>("POST", "/roles/", body);
+export const updateRole = (id: number | string, body: { name?: string; permissions?: (string | number)[] }) =>
+  send<Role>("PATCH", `/roles/${id}/`, body);
+export const deleteRole = (id: number | string) => send<undefined>("DELETE", `/roles/${id}/`);
+export const setRoleMembers = (id: number | string, user_ids: number[], mode: "add" | "remove") =>
+  send<Role>("POST", `/roles/${id}/members/`, { user_ids, mode });
+
+// ─── Permission catalogue (§6) ──────────────────────────────────────────────
+
+export type Permission = {
+  id: number;
+  permission: string;
+  name: string;
+  codename: string;
+  app_label: string;
+  model: string;
+};
+
+export const listPermissions = (q: { page?: number; page_size?: number; app_label?: string; search?: string } = {}) =>
+  get<Paginated<Permission>>("/permissions/", q);
+
+/** The whole permission catalogue, following pagination. */
+export async function listAllPermissions(): Promise<Permission[]> {
+  const all: Permission[] = [];
+  for (let page = 1; page <= 50; page++) {
+    const res = await listPermissions({ page, page_size: 500 });
+    all.push(...res.data);
+    if (!res.nextPage) break;
+  }
+  return all;
+}
+
+// ─── Finance audit: reports (§7) ────────────────────────────────────────────
+
+const FA = "/finance-audit";
+
+export type Period = { from: string; to: string };
+export type MetricRow = Record<string, number | string | null | Record<string, number>>;
+export type Report = { totals: MetricRow; breakdown: MetricRow[]; period: Period };
+
+export type DateRange = { from?: string; to?: string };
+
+export type SummaryFilters = DateRange & {
+  provider?: string;
+  channel?: string;
+  direction?: string;
+  group_by?: string;
+};
+
+export type FloatPosition = {
+  provider_balances: {
+    provider: string;
+    account_role: string;
+    account_number: string;
+    balance: Money;
+    taken_at: string;
+  }[];
+  provider_total: Money;
+  customer_liability: {
+    wallet_ledger_balance: Money;
+    pending_debits: Money;
+    cashback_balance: Money;
+    total: Money;
+  };
+  variance: Money;
+};
+
+export const SUMMARY_PATH = `${FA}/reports/summary/`;
+export const TREND_PATH = `${FA}/reports/trend/`;
+export const BILLS_PATH = `${FA}/reports/bills/`;
+
+export const getFinanceSummary = (q: SummaryFilters) => get<Report>(SUMMARY_PATH, q);
+export const getFinanceTrend = (q: DateRange & { provider?: string }) => get<MetricRow[]>(TREND_PATH, q);
+export const getFloatPosition = () => get<FloatPosition>(`${FA}/reports/float-position/`);
+
+// ─── Finance audit: bills (§8) ──────────────────────────────────────────────
+
+export type BillFilters = DateRange & { provider?: string; category?: string; group_by?: string };
+export const getBillsReport = (q: BillFilters) => get<Report>(BILLS_PATH, q);
+
+// ─── Finance audit: bill payment audit (§8, `bills/`) ───────────────────────
+
+export const BILL_PROVIDERS = ["9psb", "flutterwave"] as const;
+export const BILLER_TYPES = [
+  "AIRTIME", "DATA", "ELECTRICITY", "CABLE_TV", "INTERNET", "BETTING", "EDUCATION", "TRANSPORT", "GOVERNMENT",
+  "WATER", "OTHER", "UNCATEGORISED",
+] as const;
+
+const BA = `${FA}/bills`;
+export const BILL_AUDIT_SUMMARY_PATH = `${BA}/summary/`;
+export const BILL_AUDIT_BILLERS_PATH = `${BA}/billers/`;
+export const BILL_AUDIT_TXN_PATH = `${BA}/transactions/`;
+export const BILL_AUDIT_EXCEPTIONS_PATH = `${BA}/exceptions/`;
+
+export type BillAuditFilters = DateRange & { provider?: string; biller_type?: string; biller?: string };
+
+/** One provider × biller type (or provider × type × biller) row. Rates are percentages, null when nothing was spent. */
+export type BillAuditRow = {
+  provider?: string;
+  category?: string;
+  biller?: string;
+  count: number;
+  total_spent: Money;
+  customer_fee: Money;
+  provider_commission: Money;
+  revenue: Money;
+  provider_cost: Money;
+  gross_profit: Money;
+  cashback_cost: Money;
+  net_profit: Money;
+  commission_rate: number | null;
+  cost_rate: number | null;
+  net_margin_rate: number | null;
+  failure_rate: number | null;
+  average_bill: Money | null;
+  settled_count: number;
+  settled_amount: Money;
+  unsettled_count: number;
+  unsettled_amount: Money;
+  mismatch_count: number;
+  pending_count: number;
+  pending_amount: Money;
+  failed_count: number;
+  failed_amount: Money;
+  unknown_cost_count: number;
+};
+
+export type BillProviderComparison = {
+  biller_type: string;
+  providers: (Pick<BillAuditRow, "count" | "total_spent" | "net_profit" | "commission_rate" | "cost_rate" | "net_margin_rate" | "failure_rate"> & { provider: string })[];
+  best_provider: string | null;
+};
+
+export type BillAuditSummary = {
+  totals: BillAuditRow;
+  by_provider: BillAuditRow[];
+  by_biller_type: BillAuditRow[];
+  matrix: BillAuditRow[];
+  comparison: BillProviderComparison[];
+  open_exceptions: { provider: string; type: string; count: number }[];
+  uncategorised_count: number;
+  period: Period;
+};
+
+export type BillAuditEntry = JournalEntry & {
+  biller_type: string;
+  customer_account: string | null;
+  biller_code: string | null;
+  cashback_used: Money | null;
+};
+
+export type BillAuditEntryDetail = BillAuditEntry & { settlement_lines: SettlementLine[]; exceptions: ReconException[] };
+
+export type BillAuditTxnFilters = BillAuditFilters & {
+  page?: number;
+  page_size?: number;
+  status?: string;
+  settlement_status?: string;
+  reference?: string;
+  min_amount?: string;
+  max_amount?: string;
+};
+
+export type BillerCatalogueEntry = {
+  id: number;
+  provider: string;
+  biller_code: string;
+  biller_name: string;
+  provider_category: string;
+  biller_type: string;
+  type_locked: boolean;
+  updated_at: string;
+};
+
+export const getBillAuditSummary = (q: BillAuditFilters) => get<BillAuditSummary>(BILL_AUDIT_SUMMARY_PATH, q);
+export const getBillAuditBillers = (q: BillAuditFilters) =>
+  get<{ period: Period; count: number; billers: BillAuditRow[] }>(BILL_AUDIT_BILLERS_PATH, q);
+export const listBillAuditTransactions = (q: BillAuditTxnFilters) => get<Paginated<BillAuditEntry>>(BILL_AUDIT_TXN_PATH, q);
+export const getBillAuditTransaction = (id: number | string) => get<BillAuditEntryDetail>(`${BILL_AUDIT_TXN_PATH}${id}/`);
+export const listBillAuditExceptions = (q: { page?: number; page_size?: number; status?: string; type?: string; provider?: string }) =>
+  get<Paginated<ReconException>>(BILL_AUDIT_EXCEPTIONS_PATH, q);
+export const resolveBillAuditException = (
+  id: number | string,
+  body: { status: "resolved" | "ignored"; resolution_note: string },
+) => send<ReconException>("POST", `${BILL_AUDIT_EXCEPTIONS_PATH}${id}/resolve/`, body);
+export const pullBillSettlements = (body: { settlement_date?: string; providers?: string[] }) =>
+  send<{ task_id: string; settlement_date: string; providers: string[] }>("POST", `${BA}/pull/`, body);
+export const listBillerCatalogue = (q: { page?: number; page_size?: number; provider?: string; biller_type?: string; search?: string }) =>
+  get<Paginated<BillerCatalogueEntry>>(`${BA}/catalogue/`, q);
+export const listBillerTypes = () => get<{ value: string; label: string }[]>(`${BA}/biller-types/`);
+export const refreshBillerCatalogue = () => send<{ task_id: string }>("POST", `${BA}/refresh-billers/`);
+
+// ─── Finance audit: Interswitch (§9) ────────────────────────────────────────
+
+export const INTERSWITCH_SUMMARY_PATH = `${FA}/interswitch/summary/`;
+export const INTERSWITCH_TXN_PATH = `${FA}/interswitch/transactions/`;
+
+export const getInterswitchSummary = (q: DateRange & { group_by?: string }) =>
+  get<Report>(INTERSWITCH_SUMMARY_PATH, q);
+
+export type InterswitchTxnFilters = DateRange & {
+  page?: number;
+  page_size?: number;
+  status?: string;
+  settlement_status?: string;
+  reference?: string;
+};
+
+// ─── Finance audit: journal (§12) ───────────────────────────────────────────
+
+export type JournalEntry = {
+  id: number;
+  source_type: string;
+  source_object_id: number;
+  kind: string;
+  provider: string;
+  account_role: string;
+  channel: string;
+  category: string;
+  biller: string;
+  direction: string;
+  user: number | null;
+  user_email: string | null;
+  our_reference: string;
+  provider_reference: string;
+  session_id: string;
+  gross_amount: Money;
+  customer_fee: Money;
+  provider_cost: Money;
+  provider_cost_source: string;
+  scheduled_cost: Money;
+  provider_commission: Money;
+  stamp_duty: Money;
+  vat: Money;
+  cashback_cost: Money;
+  agent_commission: Money;
+  net_profit: Money;
+  status: string;
+  settlement_status: string;
+  settled_amount: Money | null;
+  settled_at: string | null;
+  occurred_at: string;
+  completed_at: string | null;
+  created_at: string;
+  updated_at: string;
+  // Interswitch transactions add these two:
+  remitted_to_customer?: Money;
+  expected_settlement?: Money;
+};
+
+export type SettlementLine = {
+  id: number;
+  batch: number;
+  provider_reference: string;
+  our_reference: string;
+  session_id: string;
+  direction: string;
+  amount: Money;
+  fee: Money;
+  commission: Money;
+  settled_amount: Money;
+  txn_date: string | null;
+  raw: Record<string, unknown>;
+  match_status: string;
+  matched_entry: number | null;
+};
+
+export type ReconException = {
+  id: number;
+  type: string;
+  provider: string;
+  entry: number | null;
+  entry_reference: string | null;
+  line: number | null;
+  reference: string;
+  expected: Money | null;
+  actual: Money | null;
+  variance: Money | null;
+  detail: Record<string, unknown>;
+  status: string;
+  resolved_by: number | null;
+  resolved_by_email: string | null;
+  resolution_note: string;
+  resolved_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type JournalEntryDetail = JournalEntry & {
+  source_record: Record<string, unknown> | null;
+  settlement_lines: SettlementLine[];
+  exceptions: ReconException[];
+};
+
+export type JournalFilters = {
+  page?: number;
+  page_size?: number;
+  provider?: string;
+  channel?: string;
+  category?: string;
+  direction?: string;
+  status?: string;
+  settlement_status?: string;
+  account_role?: string;
+  provider_cost_source?: string;
+  kind?: string;
+  user?: string;
+  date_from?: string;
+  date_to?: string;
+  min_amount?: string;
+  max_amount?: string;
+  reference?: string;
+};
+
+export const JOURNAL_PATH = `${FA}/transactions/`;
+
+export const listInterswitchTransactions = (q: InterswitchTxnFilters) =>
+  get<Paginated<JournalEntry>>(INTERSWITCH_TXN_PATH, q);
+export const listJournal = (q: JournalFilters) => get<Paginated<JournalEntry>>(JOURNAL_PATH, q);
+export const getJournalEntry = (id: number | string) => get<JournalEntryDetail>(`${JOURNAL_PATH}${id}/`);
+
+// ─── Finance audit: 9PSB live (§10) ─────────────────────────────────────────
+
+export type NinePsbAccount = { number: string; role: string };
+
+export type NinePsbStatement = {
+  account: NinePsbAccount;
+  period: Period;
+  count: number;
+  limit: number;
+  truncated: boolean;
+  totals: {
+    credit_count: number;
+    credit_amount: Money;
+    debit_count: number;
+    debit_amount: Money;
+    fees: Money;
+    unmatched_count: number;
+  };
+  transactions: {
+    provider_reference: string;
+    our_reference: string;
+    session_id: string;
+    direction: string;
+    amount: Money;
+    fee: Money;
+    txn_date: string | null;
+    matched_entry_id: number | null;
+  }[];
+  raw: Record<string, unknown>[];
+  parse_error: string | null;
+};
+
+export type NinePsbBalance = {
+  account: NinePsbAccount;
+  available_balance: Money;
+  ledger_balance: Money;
+  name: string;
+  status: string;
+  raw: Record<string, unknown>;
+};
+
+export const NINEPSB_TXN_PATH = `${FA}/ninepsb/transactions/`;
+export const getNinePsbStatement = (q: DateRange & { account?: string; limit?: number | string }) =>
+  get<NinePsbStatement>(NINEPSB_TXN_PATH, q);
+export const getNinePsbBalance = (account?: string) => get<NinePsbBalance>(`${FA}/ninepsb/balance/`, { account });
+
+// ─── Finance audit: wallet adjustments (§11) ────────────────────────────────
+
+export type WalletAdjustment = {
+  id: number;
+  type: "credit" | "debit";
+  status: string;
+  user: number | null;
+  user_email: string | null;
+  account_number: string;
+  amount: Money;
+  transaction_id: string;
+  reason: string;
+  update_ledger: boolean;
+  ledger_updated: boolean;
+  provider_response: Record<string, unknown>;
+  confirmation_response: Record<string, unknown>;
+  error: string;
+  requested_by: number | null;
+  requested_by_email: string | null;
+  created_at: string;
+  updated_at: string;
+  completed_at: string | null;
+};
+
+export type AdjustmentPayload = {
+  account_number: string;
+  amount: number;
+  reason: string;
+  update_ledger: boolean;
+  idempotency_key: string;
+};
+
+export type AdjustmentFilters = {
+  page?: number;
+  page_size?: number;
+  type?: string;
+  status?: string;
+  account_number?: string;
+  user?: string;
+  requested_by?: string;
+  update_ledger?: string;
+};
+
+export const listWalletAdjustments = (q: AdjustmentFilters) =>
+  get<Paginated<WalletAdjustment>>(`${FA}/wallet-adjustments/`, q);
+export const getWalletAdjustment = (id: number | string) => get<WalletAdjustment>(`${FA}/wallet-adjustments/${id}/`);
+export const requeryWalletAdjustment = (id: number | string) =>
+  send<WalletAdjustment>("POST", `${FA}/wallet-adjustments/${id}/requery/`);
+
+/**
+ * Credit or debit a wallet. The HTTP status matters: 201 completed, 202 not yet
+ * confirmed (do not resend; requery), 200 duplicate idempotency key. A 502 is
+ * thrown as ApiError with the failed adjustment in `body.errors`.
+ */
+export async function adjustWallet(type: "credit" | "debit", body: AdjustmentPayload) {
+  const res = await apiRequest<Envelope<WalletAdjustment>>(`${FA}/wallet-adjustments/${type}/`, {
+    method: "POST",
+    body,
+  });
+  return { status: res.status, message: res.body.message, adjustment: res.body.data };
+}
+
+// ─── Finance audit: settlements, exceptions, fee schedules (§12) ────────────
+
+export type SettlementBatch = {
+  id: number;
+  provider: string;
+  settlement_date: string;
+  source: string;
+  file: string | null;
+  uploaded_by: number | null;
+  total_count: number;
+  total_amount: Money;
+  total_fee: Money;
+  total_settled: Money;
+  status: string;
+  errors: unknown[];
+  created_at: string;
+  reconciled_at: string | null;
+  match_counts: Record<string, number>;
+};
+
+export type SettlementDetail = Paginated<SettlementLine> & { batch: SettlementBatch };
+
+export const SETTLEMENTS_PATH = `${FA}/settlements/`;
+
+export const listSettlements = (q: {
+  page?: number;
+  page_size?: number;
+  provider?: string;
+  source?: string;
+  status?: string;
+  settlement_date?: string;
+}) => get<Paginated<SettlementBatch>>(SETTLEMENTS_PATH, q);
+export const getSettlement = (id: number | string, q: { page?: number; page_size?: number; match_status?: string }) =>
+  get<SettlementDetail>(`${SETTLEMENTS_PATH}${id}/`, q);
+export const reconcileSettlement = (id: number | string) =>
+  send<Record<string, unknown>>("POST", `${SETTLEMENTS_PATH}${id}/reconcile/`);
+export const pullSettlements = (body: { settlement_date?: string; providers?: string[] }) =>
+  send<{ task_id: string; settlement_date: string }>("POST", `${SETTLEMENTS_PATH}pull/`, body);
+
+export async function uploadSettlement(input: {
+  provider: string;
+  settlement_date: string;
+  file: File;
+  column_map?: string;
+  reconcile: boolean;
+}) {
+  const form = new FormData();
+  form.append("provider", input.provider);
+  form.append("settlement_date", input.settlement_date);
+  form.append("file", input.file);
+  if (input.column_map?.trim()) form.append("column_map", input.column_map.trim());
+  form.append("reconcile", String(input.reconcile));
+  const res = await apiUpload<Envelope<{ batch: SettlementBatch; reconciliation: Record<string, unknown> | null }>>(
+    `${SETTLEMENTS_PATH}upload/`,
+    form,
+  );
+  return res.body;
+}
+
+export const EXCEPTIONS_PATH = `${FA}/exceptions/`;
+
+export type ExceptionFilters = {
+  page?: number;
+  page_size?: number;
+  type?: string;
+  provider?: string;
+  status?: string;
+  reference?: string;
+  date_from?: string;
+  date_to?: string;
+};
+
+export const listExceptions = (q: ExceptionFilters) => get<Paginated<ReconException>>(EXCEPTIONS_PATH, q);
+export const getException = (id: number | string) => get<ReconException>(`${EXCEPTIONS_PATH}${id}/`);
+export const resolveException = (id: number | string, body: { status: "resolved" | "ignored"; resolution_note: string }) =>
+  send<ReconException>("POST", `${EXCEPTIONS_PATH}${id}/resolve/`, body);
+
+export type FeeSchedule = {
+  id: number;
+  provider: string;
+  service: string;
+  fee_type: string;
+  flat_amount: Money;
+  percent: number | string;
+  cap: Money | null;
+  min_amount: Money | null;
+  max_amount: Money | null;
+  is_commission: boolean;
+  vat_rate: number | string;
+  effective_from: string;
+  effective_to: string | null;
+  note: string;
+  created_by: number | null;
+  created_at: string;
+};
+
+export type FeeSchedulePayload = {
+  provider: string;
+  service: string;
+  fee_type: string;
+  flat_amount?: string;
+  percent?: string;
+  cap?: string | null;
+  min_amount?: string | null;
+  max_amount?: string | null;
+  is_commission: boolean;
+  vat_rate?: string;
+  effective_from?: string;
+  note?: string;
+};
+
+export const listFeeSchedules = (q: {
+  page?: number;
+  page_size?: number;
+  provider?: string;
+  service?: string;
+  is_commission?: string;
+}) => get<Paginated<FeeSchedule>>(`${FA}/fee-schedules/`, q);
+export const getFeeSchedule = (id: number | string) => get<FeeSchedule>(`${FA}/fee-schedules/${id}/`);
+export const createFeeSchedule = (body: FeeSchedulePayload) => send<FeeSchedule>("POST", `${FA}/fee-schedules/`, body);
+export const updateFeeSchedule = (id: number | string, body: { effective_to?: string | null; note?: string }) =>
+  send<FeeSchedule>("PATCH", `${FA}/fee-schedules/${id}/`, body);
+
+// ─── Banks (§13) ────────────────────────────────────────────────────────────
+
+export type Bank = {
+  id: number;
+  name: string;
+  code: string;
+  nipBankCode: string | null;
+  ussdTemplate: string | null;
+  baseUssdCode: string | null;
+  transferUssdTemplate: string | null;
+  bankId: string | number | null;
+  image_url: string | null;
+};
+
+export type BankRefreshResult = { created: number; updated: number; skipped: number; total: number };
+
+export const listBanks = (search?: string) => get<{ count: number; banks: Bank[] }>("/banks/", { search });
+export const refreshBanks = () => send<BankRefreshResult>("POST", "/banks/refresh/");
+
+// ─── Configuration (§15) ────────────────────────────────────────────────────
+
+export type ConfigValue = string | number | (string | number)[] | null;
+
+export type ConfigSetting = {
+  key: string;
+  category: string;
+  type: string;
+  description: string;
+  /** What PATCH accepts, as human-readable help text. */
+  format: string;
+  value: ConfigValue;
+  source: "database" | "environment" | "default";
+  default: ConfigValue;
+  overridden: boolean;
+  /** False for read-only settings (the AWS storage settings): PATCH and reset return 400. */
+  editable: boolean;
+  updated_at: string | null;
+};
+
+export const listConfig = (q: { category?: string; search?: string } = {}) =>
+  get<{ count: number; categories: string[]; settings: ConfigSetting[] }>("/config/", q);
+export const getConfigSetting = (key: string) => get<ConfigSetting>(`/config/${encodeURIComponent(key)}/`);
+export const updateConfigSetting = (key: string, value: ConfigValue) =>
+  send<ConfigSetting>("PATCH", `/config/${encodeURIComponent(key)}/`, { value });
+export const resetConfigSetting = (key: string) =>
+  send<ConfigSetting>("POST", `/config/${encodeURIComponent(key)}/reset/`);
+
+// ─── Providers (§16) ────────────────────────────────────────────────────────
+
+export type ProviderBalanceAccount = {
+  label: string;
+  currency: string;
+  available: Money | null;
+  ledger?: Money | null;
+  /** 9PSB only, masked. */
+  account?: string;
+  /** AWS SES only. */
+  used?: Money;
+  limit?: Money;
+  max_send_rate_per_second?: number | null;
+};
+
+export type ProviderBalance = {
+  status: "live" | "cached" | "unavailable" | "not_supported";
+  checked_at?: string;
+  accounts: ProviderBalanceAccount[];
+  /** Safe reason when `unavailable`. */
+  error?: string;
+  /** Why there is no balance, when `not_supported`. */
+  note?: string;
+};
+
+export type ProviderAlert = { provider: string; level: "error" | "warning"; message: string };
+
+export type ProviderInfo = {
+  key: string;
+  name: string;
+  category: string;
+  used_for: string[];
+  in_use: boolean;
+  configured: boolean;
+  dashboard_url: string | null;
+  balance: ProviderBalance | null;
+  messaging?: { position_in_failover: number | null; in_cooldown: boolean };
+};
+
+export type ProviderDetail = ProviderInfo & {
+  settings: { key: string; value: ConfigValue }[];
+  activity: {
+    count: number;
+    volume: Money;
+    failed: number;
+    pending: number;
+    last_transaction_at: string | null;
+    period_days?: number;
+  } | null;
+  alerts: ProviderAlert[];
+};
+
+export const listProviders = (q: { category?: string; in_use?: string; refresh?: boolean } = {}) =>
+  get<{ count: number; categories: string[]; alerts: ProviderAlert[]; providers: ProviderInfo[] }>("/providers/", {
+    ...q,
+    refresh: q.refresh ? "true" : undefined,
+  });
+export const getProvider = (key: string, refresh = false) =>
+  get<ProviderDetail>(`/providers/${encodeURIComponent(key)}/`, { refresh: refresh ? "true" : undefined });
+
+// ─── Audit logs (§14) ───────────────────────────────────────────────────────
+
+export type LogEntry = {
+  id: number;
+  timestamp: string;
+  user: { id: number; email: string; name: string } | null;
+  action: string;
+  model: string | null;
+  object_id: number | string | null;
+  data: Record<string, unknown> | null;
+};
+
+export type LogFilters = {
+  page?: number;
+  page_size?: number;
+  user?: string;
+  user_email?: string;
+  action?: string;
+  model?: string;
+  object_id?: string;
+  source?: string;
+  succeeded?: string;
+  date_from?: string;
+  date_to?: string;
+  search?: string;
+};
+
+export const LOGS_PATH = "/logs/";
+export const listLogs = (q: LogFilters) => get<Paginated<LogEntry>>(LOGS_PATH, q);
+export const getLog = (id: number | string) => get<LogEntry>(`${LOGS_PATH}${id}/`);
+export const listLogActions = () => get<string[]>(`${LOGS_PATH}actions/`);

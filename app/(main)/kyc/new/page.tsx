@@ -4,7 +4,7 @@ export default function KYCSubmissionPage() {
   return (
     <>
       <div className="max-w-[1200px] mx-auto">
-        <header className="mb-6 flex justify-between items-end">
+        <header className="mb-6 flex flex-col sm:flex-row gap-3 sm:justify-between sm:items-end">
           <div>
             <nav className="flex gap-2 text-label-md text-outline mb-2">
               <span>Compliance</span>
@@ -130,7 +130,7 @@ export default function KYCSubmissionPage() {
                     <label className="text-label-md font-bold text-on-surface-variant block">Bank Verification Number (BVN)</label>
                     <div className="flex gap-2">
                       <input className="flex-1 border border-outline rounded-lg px-4 py-2.5 font-body-md tracking-widest" type="password" defaultValue="22233344455" />
-                      <button className="bg-surface-container px-4 rounded-lg text-primary hover:bg-surface-container-high transition-colors">
+                      <button className="bg-surface-container px-4 rounded-lg text-primary hover:bg-surface-container-high transition-colors" aria-label="Show">
                         <Icon name="visibility" />
                       </button>
                     </div>

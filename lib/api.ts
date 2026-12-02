@@ -1,50 +1,137 @@
-const API_BASE = `${process.env.NEXT_PUBLIC_API_BASE}/staff`;
+export const API_BASE = `${process.env.NEXT_PUBLIC_API_BASE}/staff`;
 
 type RequestOptions = {
   method?: string;
   body?: unknown;
   headers?: Record<string, string>;
+  /** Set to false to send no Authorization header (public endpoints such as set-password). */
+  auth?: boolean;
 };
 
-export async function apiClient(endpoint: string, options: RequestOptions = {}) {
-  const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
+/** An error response from the API. `status` is the HTTP status; `body` is the parsed JSON, if any. */
+export class ApiError extends Error {
+  status: number;
+  body: { message?: string; errors?: unknown; [key: string]: unknown } | null;
 
+  constructor(message: string, status: number, body: ApiError["body"]) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.body = body;
+  }
+}
+
+/**
+ * Validation errors come back with `message` set to the string form of a Django
+ * field-error map, e.g. "{'email': [ErrorDetail(string='Already taken', code='unique')]}".
+ * Pull out the readable parts; leave any other message unchanged.
+ */
+export function readableMessage(message: string): string {
+  if (!message.includes("ErrorDetail(")) return message;
+  const parts: string[] = [];
+  const fieldRe = /'(\w+)':\s*\[([^\]]*)\]/g;
+  let field: RegExpExecArray | null;
+  while ((field = fieldRe.exec(message))) {
+    const strings = [...field[2].matchAll(/string=(['"])(.*?)\1/g)].map((m) => m[2]);
+    if (strings.length) {
+      const name = field[1] === "non_field_errors" ? "" : `${field[1].replace(/_/g, " ")}: `;
+      parts.push(`${name}${strings.join(" ")}`);
+    }
+  }
+  if (parts.length) return parts.join("; ");
+  const loose = [...message.matchAll(/string=(['"])(.*?)\1/g)].map((m) => m[2]);
+  return loose.length ? loose.join("; ") : message;
+}
+
+export function authHeaders(): Record<string, string> {
+  const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+async function parseBody(res: Response) {
+  const text = await res.text();
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    if (!res.ok) return { message: `Request failed (${res.status})` };
+    throw new ApiError(`Invalid JSON response: ${text.slice(0, 200)}`, res.status, null);
+  }
+}
+
+function toApiError(res: Response, body: ApiError["body"]): ApiError {
+  const raw = (body && (body.message || (body.error as string))) || `Request failed (${res.status})`;
+  return new ApiError(readableMessage(String(raw)), res.status, body);
+}
+
+/** Like apiClient, but also returns the HTTP status (needed where 200, 201 and 202 mean different things). */
+export async function apiRequest<T = unknown>(
+  endpoint: string,
+  options: RequestOptions = {},
+): Promise<{ status: number; body: T }> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
+    ...(options.auth === false ? {} : authHeaders()),
     ...options.headers,
   };
 
-  if (token) {
-    headers["Authorization"] = `Bearer ${token}`;
-  }
-
   const url = `${API_BASE}${endpoint}`;
-  const body = options.body ? JSON.stringify(options.body) : undefined;
+  const method = options.method || "POST";
+  const body = options.body !== undefined ? JSON.stringify(options.body) : undefined;
 
-  console.log("[API Request]", { method: options.method || "POST", url, body: options.body });
-
-  const res = await fetch(url, {
-    method: options.method || "POST",
-    headers,
-    body,
-  });
-
-  const text = await res.text();
-
-  console.log("[API Response]", { status: res.status, text });
-
-  let data;
-  try {
-    data = JSON.parse(text);
-  } catch {
-    throw new Error(`Invalid JSON response: ${text.slice(0, 200)}`);
+  if (process.env.NODE_ENV === "development") {
+    // Request bodies are deliberately not logged: they can contain passwords.
+    console.debug("[API Request]", { method, url });
   }
 
-  if (!res.ok) {
-    throw new Error(data.message || data.error || "Request failed");
+  const res = await fetch(url, { method, headers, body });
+  const data = await parseBody(res);
+
+  if (process.env.NODE_ENV === "development") {
+    console.debug("[API Response]", { method, url, status: res.status });
   }
 
-  return data;
+  if (!res.ok) throw toApiError(res, data);
+  return { status: res.status, body: data as T };
+}
+
+// Untyped on purpose: existing callers read fields straight off the response.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function apiClient(endpoint: string, options: RequestOptions = {}): Promise<any> {
+  return (await apiRequest(endpoint, options)).body;
+}
+
+/** Multipart upload (no JSON Content-Type, so the browser sets the boundary). */
+export async function apiUpload<T = unknown>(endpoint: string, form: FormData, method = "POST") {
+  const res = await fetch(`${API_BASE}${endpoint}`, { method, headers: authHeaders(), body: form });
+  const data = await parseBody(res);
+  if (!res.ok) throw toApiError(res, data);
+  return { status: res.status, body: data as T };
+}
+
+/**
+ * Download an export (`export=csv|xlsx`). Uses the server's filename when it
+ * sends one, otherwise `<name>-<YYYY-MM-DD>.<ext>` as the contract describes.
+ */
+export async function downloadExport(endpoint: string, format: "csv" | "xlsx", fallbackName: string) {
+  const sep = endpoint.includes("?") ? "&" : "?";
+  const res = await fetch(`${API_BASE}${endpoint}${sep}export=${format}`, { headers: authHeaders() });
+  if (!res.ok) throw toApiError(res, await parseBody(res));
+
+  const disposition = res.headers.get("Content-Disposition") || "";
+  const match = disposition.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i);
+  const today = new Date().toISOString().slice(0, 10);
+  const filename = match ? decodeURIComponent(match[1]) : `${fallbackName}-${today}.${format}`;
+
+  const blob = await res.blob();
+  const url = window.URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.URL.revokeObjectURL(url);
 }
 
 export async function logoutAPI(refresh_token: string) {
