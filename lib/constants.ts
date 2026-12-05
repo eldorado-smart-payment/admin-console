@@ -9,6 +9,7 @@ export const NAV_ITEMS = [
   { label: "Providers", icon: "hub", href: "/providers" },
   { label: "Admin Console", icon: "admin_panel_settings", href: "/admin" },
   { label: "Users", icon: "group", href: "/users" },
+  { label: "Email Hub", icon: "mail", href: "/emails" },
   { label: "Notifications", icon: "notifications", href: "/notifications" },
   { label: "Compliance", icon: "gavel", href: "/kyc" },
   { label: "Webhooks", icon: "webhook", href: "/webhooks" },

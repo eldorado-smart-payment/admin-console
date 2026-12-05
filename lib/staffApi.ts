@@ -823,6 +823,170 @@ export const listProviders = (q: { category?: string; in_use?: string; refresh?:
 export const getProvider = (key: string, refresh = false) =>
   get<ProviderDetail>(`/providers/${encodeURIComponent(key)}/`, { refresh: refresh ? "true" : undefined });
 
+// ─── Email broadcasts (email_broadcast_api_contract.md) ──────────────────────
+
+export const BROADCAST_STATUSES = ["draft", "sending", "sent", "cancelled"] as const;
+export const RECIPIENT_STATUSES = ["pending", "sent", "failed", "skipped"] as const;
+export const DELIVERY_FILTERS = [
+  "delivered", "opened", "clicked", "bounced", "complained", "delayed", "rejected", "no_report",
+] as const;
+
+export type BroadcastStatus = (typeof BROADCAST_STATUSES)[number];
+export type StaffRef = { id: number; name: string; email: string } | null;
+
+export type BroadcastListItem = {
+  id: number;
+  subject: string;
+  preheader: string;
+  status: BroadcastStatus;
+  total_recipients: number;
+  sent_count: number;
+  failed_count: number;
+  created_by: StaffRef;
+  sent_by: StaffRef;
+  created_at: string;
+  updated_at: string;
+  send_started_at: string | null;
+  finished_at: string | null;
+  cancelled_at: string | null;
+};
+
+/** The builder's own JSON; the server stores it as-is. */
+export type BroadcastDesign = Record<string, unknown> | null;
+
+export type Broadcast = BroadcastListItem & { html: string; design: BroadcastDesign };
+
+export type BroadcastDraft = { subject?: string; preheader?: string; html?: string; design?: BroadcastDesign };
+
+export type BroadcastPreview = {
+  subject: string;
+  html: string;
+  text: string;
+  size_bytes: number;
+  warnings: string[];
+  placeholders: string[];
+};
+
+export type BroadcastRecipient = {
+  id: number;
+  email: string;
+  name: string;
+  status: "pending" | "sent" | "failed" | "skipped";
+  error: string;
+  sent_at: string | null;
+  delivery_status: string;
+  delivered_at: string | null;
+  bounce_type: string;
+  bounced_at: string | null;
+  complained_at: string | null;
+  opened_at: string | null;
+  open_count: number;
+  clicked_at: string | null;
+  click_count: number;
+  last_event_at: string | null;
+};
+
+export type BroadcastStats = {
+  status: BroadcastStatus;
+  events_enabled: boolean;
+  recipients: { total: number; pending: number; sent: number; failed: number; skipped: number };
+  progress: { processed: number; percent: number; preparing_recipients: boolean };
+  speed: {
+    configured_per_second: number;
+    last_minute: number;
+    per_minute_last_5_minutes: number | null;
+    average_per_minute: number | null;
+    eta_seconds: number | null;
+    started_at: string | null;
+    first_sent_at: string | null;
+    last_sent_at: string | null;
+    finished_at: string | null;
+    duration_seconds: number | null;
+  };
+  stuck: {
+    stalled: boolean;
+    last_activity_at: string | null;
+    stalled_for_seconds: number;
+    pending: number;
+    failed: number;
+    delayed: number;
+    no_delivery_report: number | null;
+  };
+  delivery: {
+    delivered: number; bounced: number; hard_bounced: number; soft_bounced: number;
+    complained: number; rejected: number; delayed: number;
+  };
+  engagement: { opened: number; clicked: number; opens: number; clicks: number; unsubscribed: number };
+  rates: Record<
+    "delivery_rate" | "bounce_rate" | "complaint_rate" | "open_rate" | "click_rate" | "click_to_open_rate"
+    | "unsubscribe_rate" | "failure_rate",
+    number | null
+  >;
+  top_errors: { error: string; count: number }[];
+  top_links: { link: string; clicks: number; unique_clicks: number }[];
+};
+
+export type BroadcastTimeline = {
+  interval: "minute" | "hour";
+  points: { at: string; sent: number; opened: number; clicked: number }[];
+  truncated: boolean;
+};
+
+export type BroadcastSummary = {
+  days: number;
+  broadcasts: { sent: number; sending: number; cancelled: number; drafts: number };
+  emails: {
+    sent: number; delivered: number; bounced: number; complained: number; opened: number; clicked: number;
+    delivery_rate: number | null; bounce_rate: number | null; open_rate: number | null; click_rate: number | null;
+  };
+  audience: {
+    subscribed: number;
+    unsubscribed: number;
+    unsubscribed_in_period: number;
+    unsubscribed_by_source: Record<string, number>;
+  };
+  events_enabled: boolean;
+};
+
+const BC = "/broadcasts";
+
+export const listBroadcasts = (q: { page?: number; page_size?: number; status?: string; search?: string }) =>
+  get<Paginated<BroadcastListItem>>(`${BC}/`, q);
+export const getBroadcast = (id: number | string) => get<Broadcast>(`${BC}/${id}/`);
+export const createBroadcast = (body: BroadcastDraft & { subject: string }) => send<Broadcast>("POST", `${BC}/`, body);
+export const updateBroadcast = (id: number | string, body: BroadcastDraft) => send<Broadcast>("PATCH", `${BC}/${id}/`, body);
+export const deleteBroadcast = (id: number | string) => send<undefined>("DELETE", `${BC}/${id}/`);
+export const previewBroadcastHtml = (body: { subject: string; preheader?: string; html: string }) =>
+  send<BroadcastPreview>("POST", `${BC}/preview/`, body);
+export const previewBroadcast = (id: number | string) => get<BroadcastPreview>(`${BC}/${id}/preview/`);
+export const sendBroadcastTest = (id: number | string, emails?: string[]) =>
+  send<{ results: { email: string; sent: boolean; error?: string }[] }>(
+    "POST",
+    `${BC}/${id}/test/`,
+    emails && emails.length ? { emails } : {},
+  );
+export const sendBroadcast = (id: number | string, confirm_subject: string) =>
+  send<Broadcast>("POST", `${BC}/${id}/send/`, { confirm_subject });
+export const cancelBroadcast = (id: number | string) => send<Broadcast>("POST", `${BC}/${id}/cancel/`);
+export const retryFailedBroadcast = (id: number | string) => send<{ retried: number }>("POST", `${BC}/${id}/retry-failed/`);
+export const listBroadcastRecipients = (
+  id: number | string,
+  q: { page?: number; page_size?: number; status?: string; delivery?: string; search?: string },
+) => get<Paginated<BroadcastRecipient>>(`${BC}/${id}/recipients/`, q);
+export const getBroadcastStats = (id: number | string) => get<BroadcastStats>(`${BC}/${id}/stats/`);
+export const getBroadcastTimeline = (id: number | string, interval?: "minute" | "hour") =>
+  get<BroadcastTimeline>(`${BC}/${id}/timeline/`, { interval });
+export const getBroadcastSummary = (days = 30) => get<BroadcastSummary>(`${BC}/summary/`, { days });
+
+export type UploadedImage = { url: string; width: number; height: number; size: number };
+
+export async function uploadBroadcastImage(file: File | Blob) {
+  const form = new FormData();
+  form.append("image", file);
+  const res = await apiUpload<Envelope<UploadedImage>>(`${BC}/images/`, form);
+  return res.body.data;
+}
+
 // ─── Audit logs (§14) ───────────────────────────────────────────────────────
 
 export type LogEntry = {

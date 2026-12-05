@@ -166,6 +166,9 @@ const toneByValue: Record<string, keyof typeof tagTones> = {
   pending: "amber", processing: "amber", unsettled: "amber", unmatched: "amber", unknown: "amber",
   reversed: "amber", invited: "amber", on_leave: "amber", stuck_pending: "amber", balance_variance: "amber",
   open: "blue", parsed: "blue", internal: "blue", superadmin: "blue",
+  // Email broadcasts
+  sent: "green", delivered: "green", sending: "amber", delayed: "amber", opened: "blue", clicked: "blue",
+  bounced: "red", complained: "red", rejected: "red",
 };
 
 export function Tag({ value, tone, children }: { value?: string | boolean | null; tone?: keyof typeof tagTones; children?: ReactNode }) {
