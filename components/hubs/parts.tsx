@@ -20,6 +20,16 @@ export async function getEconomicsOrNull(q: DateRange & { provider?: string }) {
   }
 }
 
+/** Run a hub request; null when this user lacks the permission (403), so the page can explain instead of erroring. */
+export async function orNull403<T>(run: () => Promise<T>): Promise<T | null> {
+  try {
+    return await run();
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 403) return null;
+    throw err;
+  }
+}
+
 export function HeadlineCards({ row, providerLabel = "Provider fee", extra }: {
   row: EconomicsRow;
   providerLabel?: string;
@@ -179,6 +189,68 @@ export function Segments<T extends string>({ value, onChange, options }: {
           {o.label}
         </button>
       ))}
+    </div>
+  );
+}
+
+/** Pill buttons for a quick filter, e.g. All / Earned / Spent. The value "" means all. */
+export function Chips({ label, value, onChange, options }: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  options: { value: string; label: string; count?: number | null }[];
+}) {
+  return (
+    <div className="flex gap-1 flex-wrap" role="group" aria-label={label}>
+      {options.map((c) => (
+        <button
+          key={c.value || "all"}
+          type="button"
+          aria-pressed={value === c.value}
+          onClick={() => onChange(c.value)}
+          className={`px-2.5 py-1 rounded-full text-[12px] font-bold border transition-colors whitespace-nowrap ${
+            value === c.value ? "bg-primary text-on-primary border-primary" : "border-outline-variant text-on-surface-variant hover:border-primary"
+          }`}
+        >
+          {c.label}
+          {c.count !== undefined && c.count !== null && <span className="ml-1 opacity-70 tabular-nums">{formatCount(c.count)}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** One bar split into coloured parts, e.g. completed / pending / failed recipients. */
+export function StackBar({ parts, format = formatCount }: {
+  parts: { key: string; label: string; value: number; color: string; onClick?: () => void }[];
+  format?: (n: unknown) => string;
+}) {
+  const total = parts.reduce((s, p) => s + Math.max(0, p.value), 0);
+  return (
+    <div className="space-y-2">
+      <div className="flex h-3 rounded-full overflow-hidden bg-surface-container" role="img" aria-label={parts.map((p) => `${p.label} ${format(p.value)}`).join(", ")}>
+        {total > 0 &&
+          parts.map((p) =>
+            p.value > 0 ? <span key={p.key} className="h-full" style={{ width: `${(p.value / total) * 100}%`, background: p.color }} title={`${p.label}: ${format(p.value)}`} /> : null,
+          )}
+      </div>
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-[12px]">
+        {parts.map((p) => {
+          const body = (
+            <>
+              <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ background: p.color }} />
+              <span className="text-on-surface-variant">{p.label}</span>
+              <b className="tabular-nums">{format(p.value)}</b>
+              {total > 0 && <span className="text-outline tabular-nums">({((p.value / total) * 100).toFixed(1)}%)</span>}
+            </>
+          );
+          return p.onClick ? (
+            <button key={p.key} type="button" onClick={p.onClick} className="inline-flex items-center gap-1.5 hover:underline">{body}</button>
+          ) : (
+            <span key={p.key} className="inline-flex items-center gap-1.5">{body}</span>
+          );
+        })}
+      </div>
     </div>
   );
 }

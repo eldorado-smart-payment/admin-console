@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { DateRangeFields, PeriodNote } from "@/components/finance/Report";
-import { HeadlineCards, PendingFailedNote, UnknownFeeNote, economicsColumns, getEconomicsOrNull } from "@/components/hubs/parts";
+import { HeadlineCards, PendingFailedNote, UnknownFeeNote, economicsColumns, getEconomicsOrNull, orNull403 } from "@/components/hubs/parts";
 import { Icon } from "@/components/ui/Icon";
 import { Alert, DataTable, ExportButtons, FilterBar, Loading, PageHeader, Panel, monthToDate } from "@/components/ui/kit";
-import { formatMoney } from "@/lib/format";
-import { ECONOMICS_PATH, exportFile } from "@/lib/staffApi";
+import { formatCount, formatMoney } from "@/lib/format";
+import { ECONOMICS_PATH, exportFile, getBulkSummary, getCashbackSummary, type DateRange } from "@/lib/staffApi";
 import { useApi, useFilters } from "@/lib/useApi";
 
 const HUBS = [
@@ -46,7 +46,7 @@ export default function HubsOverviewPage() {
           <UnknownFeeNote row={data.totals} />
           <PendingFailedNote row={data.totals} />
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4">
             {HUBS.map((h) => {
               const row = data.by_product.find((p) => p.product === h.product);
               return (
@@ -68,6 +68,8 @@ export default function HubsOverviewPage() {
                 </Link>
               );
             })}
+            <BulkCard range={filters} />
+            <CashbackCard range={filters} />
           </div>
 
           <Panel title="By product">
@@ -90,5 +92,75 @@ export default function HubsOverviewPage() {
         </div>
       )}
     </>
+  );
+}
+
+function HubCard({ href, icon, title, text, stats, locked, error }: {
+  href: string;
+  icon: string;
+  title: string;
+  text: string;
+  stats: { label: string; value: string; tone?: "bad" }[] | null;
+  locked: boolean;
+  error?: string | null;
+}) {
+  return (
+    <Link href={href} className="group bg-white rounded-xl border border-outline-variant p-4 hover:border-secondary transition-colors">
+      <div className="flex items-center gap-2 mb-1">
+        <Icon name={icon} className="text-secondary" />
+        <h3 className="font-bold text-primary group-hover:underline">{title}</h3>
+        <Icon name="arrow_forward" className="ml-auto text-outline text-[18px]" />
+      </div>
+      <p className="text-[12px] text-on-surface-variant mb-3">{text}</p>
+      {error ? (
+        <p className="text-[12px] text-error">Couldn&apos;t load: {error}</p>
+      ) : locked ? (
+        <p className="text-[12px] text-outline">You don&apos;t have permission to view this hub.</p>
+      ) : stats ? (
+        <dl className="grid grid-cols-2 gap-2 text-[12px]">
+          {stats.map((s) => (
+            <div key={s.label}><dt className="text-outline">{s.label}</dt><dd className={`font-bold tabular-nums ${s.tone === "bad" ? "text-error" : ""}`}>{s.value}</dd></div>
+          ))}
+        </dl>
+      ) : (
+        <p className="text-[12px] text-outline">Loading…</p>
+      )}
+    </Link>
+  );
+}
+
+function BulkCard({ range }: { range: DateRange }) {
+  const { data, loading, error } = useApi(() => orNull403(() => getBulkSummary(range)), `hub-bulk:${JSON.stringify(range)}`);
+  return (
+    <HubCard
+      href="/hubs/bulk-transfers"
+      icon="groups"
+      title="Bulk Transfer Hub"
+      text="Transfer groups, scheduled payouts and every bulk run, recipient by recipient."
+      locked={data === null && !loading && !error}
+      error={error}
+      stats={data ? [
+        { label: "Amount sent", value: formatMoney(data.items.amount_completed) },
+        { label: "Failed recipients", value: formatCount(data.items.failed), tone: Number(data.items.failed) > 0 ? "bad" : undefined },
+      ] : null}
+    />
+  );
+}
+
+function CashbackCard({ range }: { range: DateRange }) {
+  const { data, loading, error } = useApi(() => orNull403(() => getCashbackSummary(range)), `hub-cashback:${JSON.stringify(range)}`);
+  return (
+    <HubCard
+      href="/hubs/cashback"
+      icon="redeem"
+      title="Cashback Hub"
+      text="Cashback earned, spent and reversed, and what customers hold now."
+      locked={data === null && !loading && !error}
+      error={error}
+      stats={data ? [
+        { label: "Earned", value: formatMoney(data.totals.earned) },
+        { label: "Owed now", value: formatMoney(data.outstanding_balance) },
+      ] : null}
+    />
   );
 }

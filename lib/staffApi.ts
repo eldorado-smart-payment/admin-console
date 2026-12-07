@@ -1135,3 +1135,223 @@ export const LOGS_PATH = "/logs/";
 export const listLogs = (q: LogFilters) => get<Paginated<LogEntry>>(LOGS_PATH, q);
 export const getLog = (id: number | string) => get<LogEntry>(`${LOGS_PATH}${id}/`);
 export const listLogActions = () => get<string[]>(`${LOGS_PATH}actions/`);
+
+// ─── Cashback Hub (§20) ─────────────────────────────────────────────────────
+
+export const CASHBACK_ENTRY_TYPES = ["earn", "spend", "refund", "earn_reversal"] as const;
+export type CashbackEntryType = (typeof CASHBACK_ENTRY_TYPES)[number];
+
+export type CashbackTotals = {
+  earned: Money;
+  earned_count: number;
+  spent: Money;
+  spent_count: number;
+  refunded: Money;
+  reversed: Money;
+  unrecovered: Money;
+  net_awarded: Money;
+  customers: number;
+};
+
+export type CashbackSummary = {
+  period: Period;
+  totals: CashbackTotals;
+  by_transaction_type: (CashbackTotals & { transaction_type: string })[];
+  outstanding_balance: Money;
+  customers_with_balance: number;
+  rates: Record<string, number>;
+  awarding: string[];
+};
+
+export type CashbackEntry = {
+  id: number;
+  created_at: string;
+  user: { id: number; email: string; name: string } | null;
+  entry_type: CashbackEntryType;
+  transaction_type: string;
+  source_transaction_id: string;
+  amount: Money;
+  percentage: number | null;
+  calculation_base: Money | null;
+  balance_before: Money;
+  balance_after: Money;
+  unrecovered_amount: Money;
+  source: {
+    type: string;
+    status: string;
+    amount: Money;
+    bill_type?: string;
+    biller?: string;
+    account_number?: string;
+    created_at: string;
+  } | null;
+};
+
+export type CashbackCustomer = {
+  user_id: number;
+  user_email: string;
+  user_name: string;
+  balance: Money;
+  earned: Money;
+  earned_count: number;
+  spent: Money;
+  refunded: Money;
+  reversed: Money;
+  unrecovered: Money;
+};
+
+export type CashbackEntryFilters = DateRange & {
+  page?: number;
+  page_size?: number;
+  entry_type?: string;
+  transaction_type?: string;
+  user?: string | number;
+  user_email?: string;
+  reference?: string;
+};
+
+export type CashbackCustomerFilters = DateRange & {
+  page?: number;
+  page_size?: number;
+  user_email?: string;
+  has_balance?: string;
+  active?: string;
+};
+
+const CB = "/cashback";
+export const CASHBACK_ENTRIES_PATH = `${CB}/entries/`;
+export const CASHBACK_CUSTOMERS_PATH = `${CB}/customers/`;
+export const getCashbackSummary = (q: DateRange) => get<CashbackSummary>(`${CB}/summary/`, q);
+export const listCashbackEntries = (q: CashbackEntryFilters) => get<Paginated<CashbackEntry>>(CASHBACK_ENTRIES_PATH, q);
+export const listCashbackCustomers = (q: CashbackCustomerFilters) => get<Paginated<CashbackCustomer>>(CASHBACK_CUSTOMERS_PATH, q);
+
+// ─── Bulk Transfer Hub (§21) ────────────────────────────────────────────────
+
+export const BULK_RUN_STATUSES = ["processing", "completed", "partially_completed", "failed"] as const;
+export const BULK_TRIGGERS = ["manual", "scheduled"] as const;
+
+export type BulkSummary = {
+  period: Period;
+  runs: {
+    runs: number;
+    customers: number;
+    recipients: number;
+    amount_total: Money;
+    fee_total: Money;
+    vat_total: Money;
+    stamp_duty_total: Money;
+    grand_total: Money;
+  };
+  runs_by_status: Partial<Record<(typeof BULK_RUN_STATUSES)[number], number>>;
+  runs_by_trigger: Partial<Record<(typeof BULK_TRIGGERS)[number], number>>;
+  items: { completed: number; pending: number; failed: number; amount_completed: Money };
+  groups: { total: number; scheduled_active: number; owners: number };
+};
+
+export type BulkRun = {
+  id: number;
+  created_at: string;
+  completed_at: string | null;
+  status: (typeof BULK_RUN_STATUSES)[number];
+  trigger: (typeof BULK_TRIGGERS)[number];
+  scheduled_for: string | null;
+  failure_reason: string;
+  user_id: number;
+  user_email: string;
+  user_name: string;
+  group_id: number | null;
+  group_name: string | null;
+  member_count: number;
+  amount_total: Money;
+  fee_total: Money;
+  vat_total: Money;
+  stamp_duty_total: Money;
+  grand_total: Money;
+  items_completed: number;
+  items_pending: number;
+  items_failed: number;
+  amount_completed: Money;
+  amount_failed: Money;
+};
+
+export type BulkRunItem = {
+  id: number;
+  alias: string;
+  account_name: string;
+  account_number: string;
+  bank_name: string;
+  bank_code: string;
+  amount: Money;
+  fee: Money;
+  vat: Money;
+  stamp_duty: Money;
+  total: Money;
+  status: string;
+  transaction_id: string | null;
+  provider_reference: string | null;
+  provider_fee: Money | null;
+};
+
+export type BulkGroup = {
+  id: number;
+  name: string;
+  created_at: string;
+  user_id: number;
+  user_email: string;
+  user_name: string;
+  active_members: number;
+  members_amount: Money;
+  schedule_type: "one_time" | "recurring" | "";
+  frequency: "daily" | "weekly" | "monthly" | "";
+  schedule_active: boolean;
+  next_run_at: string | null;
+  occurrences_run: number;
+  schedule_end_type: "until_cancelled" | "on_date" | "after_count" | "";
+  schedule_end_date: string | null;
+  schedule_max_occurrences: number | null;
+  run_count: number;
+  last_run_at: string | null;
+};
+
+export type BulkGroupMember = {
+  id: number;
+  alias: string;
+  account_name: string;
+  account_number: string;
+  bank_name: string;
+  bank_code: string;
+  amount: Money;
+  is_active: boolean;
+  verified_at: string | null;
+  created_at: string;
+};
+
+export type BulkGroupDetail = BulkGroup & { narration: string; members: BulkGroupMember[]; recent_runs: BulkRun[] };
+
+export type BulkRunFilters = DateRange & {
+  page?: number;
+  page_size?: number;
+  status?: string;
+  trigger?: string;
+  user?: string | number;
+  user_email?: string;
+  group?: string | number;
+};
+
+export type BulkGroupFilters = {
+  page?: number;
+  page_size?: number;
+  user?: string | number;
+  user_email?: string;
+  scheduled?: string;
+  search?: string;
+};
+
+const BT = "/bulk-transfers";
+export const BULK_RUNS_PATH = `${BT}/runs/`;
+export const BULK_GROUPS_PATH = `${BT}/groups/`;
+export const getBulkSummary = (q: DateRange) => get<BulkSummary>(`${BT}/summary/`, q);
+export const listBulkRuns = (q: BulkRunFilters) => get<Paginated<BulkRun>>(BULK_RUNS_PATH, q);
+export const getBulkRun = (id: number | string) => get<BulkRun & { items: BulkRunItem[] }>(`${BULK_RUNS_PATH}${id}/`);
+export const listBulkGroups = (q: BulkGroupFilters) => get<Paginated<BulkGroup>>(BULK_GROUPS_PATH, q);
+export const getBulkGroup = (id: number | string) => get<BulkGroupDetail>(`${BULK_GROUPS_PATH}${id}/`);
