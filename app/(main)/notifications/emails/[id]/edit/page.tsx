@@ -35,10 +35,10 @@ export default function EditEmailPage() {
   if (data.status !== "draft") {
     return (
       <>
-        <PageHeader crumbs={["Terminal", "Email Hub", data.subject]} title={data.subject} />
+        <PageHeader crumbs={["Notifications", "Email broadcasts", data.subject]} title={data.subject} />
         <Alert tone="info">
           This email is <b>{data.status}</b>, so it can&apos;t be edited any more.{" "}
-          <Link href={`/emails/${data.id}`} className="font-bold underline">See how it&apos;s doing</Link>
+          <Link href={`/notifications/emails/${data.id}`} className="font-bold underline">See how it&apos;s doing</Link>
         </Alert>
       </>
     );
@@ -183,7 +183,7 @@ function Editor({ initial }: { initial: Broadcast }) {
       await deleteBroadcast(id);
       savedRevRef.current = revRef.current;
       setSavedRev(revRef.current);
-      router.push("/emails");
+      router.push("/notifications/emails");
     } catch (err) {
       setNotice({ tone: "error", text: errorMessage(err) });
       setDeleting(false);
@@ -218,7 +218,7 @@ function Editor({ initial }: { initial: Broadcast }) {
   return (
     <>
       <PageHeader
-        crumbs={["Terminal", "Email Hub", "Edit"]}
+        crumbs={["Notifications", "Email broadcasts", "Edit"]}
         title={<span className="flex flex-wrap items-center gap-2">{draft.subject || "(no subject)"} <Tag value="draft" /></span>}
         description={<SaveStatus state={saveState} dirty={dirty} onRetry={() => save().catch(() => undefined)} />}
         actions={
@@ -327,7 +327,7 @@ function Editor({ initial }: { initial: Broadcast }) {
           audience={sendDialog.audience}
           warnings={sendDialog.warnings}
           onClose={() => setSendDialog(null)}
-          onSent={() => router.push(`/emails/${id}`)}
+          onSent={() => router.push(`/notifications/emails/${id}`)}
         />
       )}
     </>

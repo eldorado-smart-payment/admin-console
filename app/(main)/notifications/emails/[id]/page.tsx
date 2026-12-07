@@ -88,7 +88,7 @@ export default function BroadcastPage() {
   return (
     <>
       <PageHeader
-        crumbs={["Terminal", "Email Hub", `#${b.id}`]}
+        crumbs={["Notifications", "Email broadcasts", `#${b.id}`]}
         title={<span className="flex flex-wrap items-center gap-2 break-words">{b.subject} <Tag value={status} /></span>}
         description={
           b.send_started_at
@@ -97,10 +97,10 @@ export default function BroadcastPage() {
         }
         actions={
           <>
-            <Link href="/emails" className={btnSecondary}><Icon name="arrow_back" className="text-[16px]" /> Email Hub</Link>
+            <Link href="/notifications/emails" className={btnSecondary}><Icon name="arrow_back" className="text-[16px]" /> All emails</Link>
             {isDraft && (
               <>
-                <Link href={`/emails/${b.id}/edit`} className={btnSecondary}><Icon name="edit" className="text-[16px]" /> Edit</Link>
+                <Link href={`/notifications/emails/${b.id}/edit`} className={btnSecondary}><Icon name="edit" className="text-[16px]" /> Edit</Link>
                 <button className={btnSecondary} onClick={() => setTesting(true)}><Icon name="outgoing_mail" className="text-[16px]" /> Send test</button>
                 <button className={btnPrimary} disabled={busy === "send"} onClick={openSend}><Icon name="send" className="text-[16px]" /> Send…</button>
                 <button
@@ -112,7 +112,7 @@ export default function BroadcastPage() {
                     setBusy("delete");
                     try {
                       await deleteBroadcast(b.id);
-                      router.push("/emails");
+                      router.push("/notifications/emails");
                     } catch (err) {
                       setNotice({ tone: "error", text: errorMessage(err) });
                       setBusy(null);

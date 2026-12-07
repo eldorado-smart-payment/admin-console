@@ -82,11 +82,11 @@ export default function EmailHubPage() {
   return (
     <>
       <PageHeader
-        crumbs={["Terminal", "Email Hub"]}
-        title="Email Hub"
+        crumbs={["Notifications", "Email broadcasts"]}
+        title="Email broadcasts"
         description="Design an email, preview it, send yourself a test, then send it to every customer and follow delivery, opens and clicks."
         actions={
-          <Link href="/emails/new" className={btnPrimary}>
+          <Link href="/notifications/emails/new" className={btnPrimary}>
             <Icon name="add" className="text-[16px]" /> New email
           </Link>
         }
@@ -154,7 +154,7 @@ export default function EmailHubPage() {
           loading={loading}
           error={error}
           empty="No emails yet. Start with New email."
-          onRowClick={(b) => router.push(b.status === "draft" ? `/emails/${b.id}/edit` : `/emails/${b.id}`)}
+          onRowClick={(b) => router.push(b.status === "draft" ? `/notifications/emails/${b.id}/edit` : `/notifications/emails/${b.id}`)}
         />
         <Pager meta={data} onPage={setPage} />
       </Panel>

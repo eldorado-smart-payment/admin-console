@@ -4,20 +4,21 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { adminName } from "@/components/admin/adminStatus";
-import { PermissionChips, PermissionPicker } from "@/components/admin/PermissionPicker";
+import { PermissionGrid } from "@/components/admin/PermissionGrid";
 import { Icon } from "@/components/ui/Icon";
 import {
   Alert, DataTable, Field, Loading, NoticeBar, PageHeader, Panel, btnDanger, btnLink, btnPrimary, btnSecondary, inputCls,
   type Notice,
 } from "@/components/ui/kit";
 import { errorMessage } from "@/lib/format";
-import { deleteRole, getRole, listAdminUsers, setRoleMembers, updateRole, type Role, type RoleMember } from "@/lib/staffApi";
+import { deleteRole, getRole, listAdminUsers, listAllPermissions, setRoleMembers, updateRole, type Role, type RoleMember } from "@/lib/staffApi";
 import { useApi, useDebounced } from "@/lib/useApi";
 
 export default function RoleDetailPage() {
   const id = useParams<{ id: string }>()?.id ?? "";
   const router = useRouter();
   const { data: role, setData: setRole, loading, error } = useApi(() => getRole(id), `role:${id}`);
+  const catalogue = useApi(listAllPermissions, "permissions:all");
   const [notice, setNotice] = useState<Notice>(null);
   const [busy, setBusy] = useState(false);
 
@@ -123,13 +124,16 @@ export default function RoleDetailPage() {
           </Field>
           <div>
             <span className="block text-[10px] font-bold text-outline uppercase mb-1">Permissions</span>
-            <PermissionChips permissions={permissions} busy={busy} onRemove={(p) => setPermissions((l) => l.filter((x) => x !== p))} />
-            <div className="mt-2 max-w-xl">
-              <PermissionPicker exclude={permissions} disabled={busy} onPick={(p) => setPermissions((l) => [...l, p])} />
-            </div>
-            <p className="text-[11px] text-outline mt-1">
+            <p className="text-[11px] text-outline mb-2">
               Saving replaces the whole list and applies to every member. You must hold both the role&apos;s current permissions and any you add.
             </p>
+            {catalogue.error ? (
+              <Alert tone="error">{catalogue.error}</Alert>
+            ) : !catalogue.data ? (
+              <Loading label="Loading the permission catalogue..." />
+            ) : (
+              <PermissionGrid permissions={catalogue.data} selected={permissions} onChange={setPermissions} disabled={busy} />
+            )}
           </div>
         </div>
       </Panel>

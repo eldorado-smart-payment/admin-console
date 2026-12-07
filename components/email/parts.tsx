@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { Alert, Field, Modal, btnDanger, btnPrimary, btnSecondary, inputCls } from "@/components/ui/kit";
 import { ApiError } from "@/lib/api";
 import { errorMessage, formatCount } from "@/lib/format";
-import { sendBroadcast, sendBroadcastTest, type Broadcast, type BroadcastPreview } from "@/lib/staffApi";
+import { sendBroadcast, sendBroadcastTest, type Broadcast, type BroadcastPreview, type TestSendResults } from "@/lib/staffApi";
 
 /** Gmail clips emails over 102 KB behind "View entire message". */
 export const GMAIL_CLIP_BYTES = 102 * 1024;
@@ -124,19 +124,29 @@ export function PreviewPane({ preview }: { preview: BroadcastPreview }) {
   );
 }
 
-/** POST {id}/test/: up to 5 addresses, or the signed-in staff member's own. */
-export function TestEmailModal({ id, beforeSend, onClose }: {
-  id: number;
+/** Lower-cased and de-duplicated, as the server does, so the 5-address limit counts the same. */
+export function parseTestEmails(text: string): string[] {
+  return [...new Set(text.split(/[\s,;]+/).map((e) => e.trim().toLowerCase()).filter(Boolean))];
+}
+
+/**
+ * A test send: up to 5 addresses, or the signed-in staff member's own.
+ * POST {id}/test/ by default; pass `send` for another endpoint (e.g. the quick broadcast).
+ */
+export function TestEmailModal({ id, send, beforeSend, onClose, note }: {
+  id?: number;
+  send?: (emails: string[]) => Promise<TestSendResults>;
   /** Saves pending edits first, so the test matches what's on screen. */
   beforeSend?: () => Promise<void>;
   onClose: () => void;
+  note?: ReactNode;
 }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [results, setResults] = useState<{ email: string; sent: boolean; error?: string }[] | null>(null);
 
-  const emails = text.split(/[\s,;]+/).map((e) => e.trim()).filter(Boolean);
+  const emails = parseTestEmails(text);
   const invalid = emails.filter((e) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
   const problem = emails.length > 5 ? "At most 5 addresses" : invalid.length ? `Not an email address: ${invalid.join(", ")}` : null;
 
@@ -146,13 +156,16 @@ export function TestEmailModal({ id, beforeSend, onClose }: {
     setResults(null);
     try {
       await beforeSend?.();
-      const res = await sendBroadcastTest(id, emails);
-      setResults(res.data.results);
+      const res = send ? await send(emails) : (await sendBroadcastTest(id as number, emails)).data;
+      setResults(res.results);
     } catch (err) {
       setError(errorMessage(err, "Could not send the test"));
       // 502: errors.results has the reason per address.
       const per = err instanceof ApiError ? (err.body?.errors as { results?: typeof results } | undefined)?.results : null;
       if (Array.isArray(per)) setResults(per);
+      // 400: errors.test_emails lists the addresses the server rejected.
+      const bad = err instanceof ApiError ? (err.body?.errors as { test_emails?: unknown } | undefined)?.test_emails : null;
+      if (Array.isArray(bad) && bad.length) setError(`Not accepted: ${bad.join(", ")}`);
     } finally {
       setBusy(false);
     }
@@ -172,8 +185,9 @@ export function TestEmailModal({ id, beforeSend, onClose }: {
       }
     >
       <p className="text-body-sm text-on-surface-variant">
-        The subject starts with <b>[TEST]</b>, and placeholders use your details.
+        The subject starts with <b>[TEST]</b>, and placeholders use your details. No customer gets it, and it isn&apos;t counted in the stats.
       </p>
+      {note}
       <Field
         label="Send to (optional)"
         hint={problem ? <span className="text-error">{problem}</span> : "Up to 5 addresses, separated by commas. Leave empty to send it to yourself."}

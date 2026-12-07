@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { AdminStatusTag, adminName } from "@/components/admin/adminStatus";
-import { PermissionChips, PermissionPicker } from "@/components/admin/PermissionPicker";
+import { PermissionGrid } from "@/components/admin/PermissionGrid";
+import { PermissionChips } from "@/components/admin/PermissionPicker";
 import { Icon } from "@/components/ui/Icon";
 import {
   Alert, DetailGrid, Field, Loading, NoticeBar, PageHeader, Panel, btnDanger, btnPrimary, btnSecondary, inputCls,
@@ -12,7 +13,7 @@ import {
 } from "@/components/ui/kit";
 import { errorMessage, formatDateTime, labelize } from "@/lib/format";
 import {
-  ADMIN_ROLES, DEPARTMENTS, getAdminUser, listRoles, resendInvite, setAdminPermissions, setAdminRoles,
+  ADMIN_ROLES, DEPARTMENTS, getAdminUser, listAllPermissions, listRoles, resendInvite, setAdminPermissions, setAdminRoles,
   updateAdminUser, type AdminUser, type UpdateAdminPayload,
 } from "@/lib/staffApi";
 import { useApi } from "@/lib/useApi";
@@ -136,28 +137,12 @@ export default function AdminUserDetailPage() {
 
       <ProfileForm user={user} busy={busy !== null} onSave={(body) => patch("profile", body)} />
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <RolesPanel user={user} busy={busy !== null} onSave={(ids) => run("roles", () => setAdminRoles(user.id, ids, "set"))} />
-        <Panel title="Direct permissions">
-          <div className="p-4 space-y-3">
-            <p className="text-body-sm text-on-surface-variant">
-              Granted to this user directly, not through a role. You can only grant or remove permissions you hold yourself.
-            </p>
-            <PermissionChips
-              permissions={user.permissions}
-              busy={busy !== null}
-              onRemove={(p) => {
-                if (window.confirm(`Remove ${p} from ${user.email}?`)) run("perm", () => setAdminPermissions(user.id, [p], "remove"));
-              }}
-            />
-            <PermissionPicker
-              exclude={user.permissions}
-              disabled={busy !== null}
-              onPick={(p) => run("perm", () => setAdminPermissions(user.id, [p], "add"))}
-            />
-          </div>
-        </Panel>
-      </div>
+      <RolesPanel user={user} busy={busy !== null} onSave={(ids) => run("roles", () => setAdminRoles(user.id, ids, "set"))} />
+      <DirectPermissionsPanel
+        user={user}
+        busy={busy !== null}
+        onSave={(perms) => run("perm", () => setAdminPermissions(user.id, perms, "set"))}
+      />
 
       <Panel title="Effective permissions">
         <div className="p-4 space-y-2">
@@ -290,6 +275,72 @@ function RolesPanel({ user, busy, onSave }: { user: AdminUser; busy: boolean; on
               </span>
             </label>
           ))
+        )}
+      </div>
+    </Panel>
+  );
+}
+
+/** Direct permissions as a categorized checkbox grid; saving replaces the whole list (mode "set"). */
+function DirectPermissionsPanel({ user, busy, onSave }: {
+  user: AdminUser;
+  busy: boolean;
+  onSave: (permissions: string[]) => Promise<boolean>;
+}) {
+  const catalogue = useApi(listAllPermissions, "permissions:all");
+  const roles = useApi(() => listRoles({ page_size: 100 }), "roles:all");
+  const [selected, setSelected] = useState<string[]>(user.permissions);
+  const [syncedUser, setSyncedUser] = useState(user);
+  if (user !== syncedUser) {
+    setSyncedUser(user);
+    setSelected(user.permissions);
+  }
+
+  // Permissions this user already has through their roles: permission → role names.
+  const inherited = useMemo(() => {
+    const map: Record<string, string[]> = {};
+    const mine = new Set(user.roles.map((r) => r.id));
+    for (const role of roles.data?.data ?? []) {
+      if (!mine.has(role.id)) continue;
+      for (const p of role.permission_list) (map[p] ??= []).push(role.name);
+    }
+    return map;
+  }, [roles.data, user.roles]);
+
+  const before = new Set(user.permissions);
+  const after = new Set(selected);
+  const added = selected.filter((p) => !before.has(p));
+  const removed = user.permissions.filter((p) => !after.has(p));
+  const dirty = added.length > 0 || removed.length > 0;
+
+  return (
+    <Panel
+      title="Direct permissions"
+      actions={
+        <>
+          {dirty && (
+            <span className="text-[12px] text-on-surface-variant self-center">
+              {added.length > 0 && <b className="text-green-700">+{added.length}</b>}
+              {added.length > 0 && removed.length > 0 && " · "}
+              {removed.length > 0 && <b className="text-error">−{removed.length}</b>}
+            </span>
+          )}
+          <button className={btnSecondary} disabled={!dirty || busy} onClick={() => setSelected(user.permissions)}>Discard</button>
+          <button className={btnPrimary} disabled={!dirty || busy} onClick={() => onSave(selected)}>Save permissions</button>
+        </>
+      }
+    >
+      <div className="p-3 sm:p-4 space-y-3">
+        <p className="text-body-sm text-on-surface-variant">
+          Tick what this user may do, on top of their roles. Greyed ticks come from a role; change the role to remove them.
+          You can only grant or remove permissions you hold yourself.
+        </p>
+        {catalogue.error ? (
+          <Alert tone="error">{catalogue.error}</Alert>
+        ) : !catalogue.data ? (
+          <Loading label="Loading the permission catalogue..." />
+        ) : (
+          <PermissionGrid permissions={catalogue.data} selected={selected} onChange={setSelected} inherited={inherited} disabled={busy} />
         )}
       </div>
     </Panel>

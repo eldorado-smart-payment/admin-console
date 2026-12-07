@@ -1,7 +1,11 @@
 "use client";
 
+import { useState } from "react";
+import { ShareBar } from "@/components/finance/charts";
+import { Icon } from "@/components/ui/Icon";
 import { DataTable, Panel, StatCard, TextField, type Column } from "@/components/ui/kit";
-import { formatMetric, labelize } from "@/lib/format";
+import { formatMetric, isCountKey, isRateKey, labelize, toNumber } from "@/lib/format";
+import { PRESETS, matchPreset, presetRange, rangeLabel, type Range } from "@/lib/period";
 import type { MetricRow, Period } from "@/lib/staffApi";
 
 /** Dimension columns (what a row is grouped by) go first and are shown as text. */
@@ -17,6 +21,41 @@ export function DateRangeFields({ from, to, onChange }: {
       <TextField label="From" type="date" value={from} onChange={(v) => onChange("from", v)} className="w-40" />
       <TextField label="To" type="date" value={to} onChange={(v) => onChange("to", v)} className="w-40" />
     </>
+  );
+}
+
+/** Quick presets (today, last 7 days, month to date…) plus a custom from/to. */
+export function PeriodPicker({ from, to, onChange }: { from: string; to: string; onChange: (r: Range) => void }) {
+  const active = from && to ? matchPreset({ from, to }) : null;
+  return (
+    <div className="flex flex-col gap-2 w-full">
+      <div className="flex gap-1 overflow-x-auto pb-0.5" role="group" aria-label="Period">
+        {PRESETS.map((p) => (
+          <button
+            key={p.value}
+            type="button"
+            onClick={() => onChange(presetRange(p.value))}
+            aria-pressed={active === p.value}
+            className={`px-2.5 py-1 rounded-full text-[12px] font-bold whitespace-nowrap border transition-colors ${
+              active === p.value
+                ? "bg-primary text-on-primary border-primary"
+                : "border-outline-variant text-on-surface-variant hover:border-primary hover:text-primary"
+            }`}
+          >
+            {p.label}
+          </button>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-end gap-3 max-sm:*:w-full">
+        <DateRangeFields from={from} to={to} onChange={(k, v) => onChange({ from: k === "from" ? v : from, to: k === "to" ? v : to })} />
+        {from && to && (
+          <span className="pb-2 text-[12px] text-on-surface-variant">
+            <Icon name="date_range" className="text-[14px] align-middle mr-1" />
+            {rangeLabel({ from, to })}
+          </span>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -106,23 +145,86 @@ export function TotalsGrid({ totals, headline }: { totals: MetricRow; headline: 
   );
 }
 
-export function BreakdownTable({ rows, loading, error, title = "Breakdown", actions }: {
+/** Money columns worth a share bar: the main flows and results. */
+const SHARE_KEYS = new Set(["gross", "total_spent", "revenue", "net_profit", "gross_collected", "amount", "customer_paid"]);
+
+/**
+ * A breakdown table you can sort by any column (click a header), with share-of-total bars on
+ * the main money columns so the biggest contributors stand out.
+ */
+export function BreakdownTable({ rows, loading, error, title = "Breakdown", actions, onRowClick }: {
   rows: MetricRow[];
   loading?: boolean;
   error?: string | null;
   title?: string;
   actions?: React.ReactNode;
+  onRowClick?: (row: MetricRow) => void;
 }) {
+  const [sort, setSort] = useState<{ key: string; desc: boolean } | null>(null);
+  const base = metricColumns(rows);
+  const totals: Record<string, number> = {};
+  for (const c of base) {
+    if (!SHARE_KEYS.has(c.key)) continue;
+    totals[c.key] = rows.reduce((sum, r) => sum + Math.max(0, toNumber(r[c.key]) ?? 0), 0);
+  }
+  const columns: Column<MetricRow>[] = base.map((c) => ({
+    ...c,
+    header: (
+      <button
+        type="button"
+        className="inline-flex items-center gap-0.5 uppercase hover:underline"
+        onClick={() => setSort((s) => (s?.key === c.key ? { key: c.key, desc: !s.desc } : { key: c.key, desc: c.align === "right" }))}
+        title="Sort by this column"
+      >
+        {c.header}
+        <Icon
+          name={sort?.key === c.key ? (sort.desc ? "arrow_downward" : "arrow_upward") : "unfold_more"}
+          className={`text-[13px] ${sort?.key === c.key ? "" : "opacity-50"}`}
+        />
+      </button>
+    ),
+    render: SHARE_KEYS.has(c.key)
+      ? (r: MetricRow) => (
+          <ShareBar value={toNumber(r[c.key]) ?? 0} total={totals[c.key]}>
+            <span className={c.key === "net_profit" && (toNumber(r[c.key]) ?? 0) < 0 ? "text-error font-bold" : ""}>{formatMetric(c.key, r[c.key])}</span>
+          </ShareBar>
+        )
+      : c.render,
+  }));
+
+  const sorted = sort
+    ? [...rows].sort((a, b) => {
+        const x = a[sort.key];
+        const y = b[sort.key];
+        const nx = toNumber(x);
+        const ny = toNumber(y);
+        const cmp = nx !== null && ny !== null ? nx - ny : String(x ?? "").localeCompare(String(y ?? ""));
+        return sort.desc ? -cmp : cmp;
+      })
+    : rows;
+
   return (
-    <Panel title={title} actions={actions}>
+    <Panel
+      title={title}
+      actions={
+        <>
+          {rows.length > 0 && <span className="text-[11px] text-outline">{rows.length} row{rows.length === 1 ? "" : "s"} · click a header to sort</span>}
+          {actions}
+        </>
+      }
+    >
       <DataTable
-        columns={metricColumns(rows)}
-        rows={rows}
+        columns={columns}
+        rows={sorted}
         rowKey={(_, i) => i}
         loading={loading}
         error={error}
         empty="No activity in this period."
+        onRowClick={onRowClick}
       />
     </Panel>
   );
 }
+
+/** Rate or count formatting, re-exported for pages that pick their own metrics. */
+export const metricKind = (k: string) => (isRateKey(k) ? "rate" : isCountKey(k) ? "count" : "money");

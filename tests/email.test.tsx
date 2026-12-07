@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { PreviewPane, SendBroadcastModal, TestEmailModal, fillTimeline, formatBytes, formatDuration } from "@/components/email/parts";
-import { getBroadcastTimeline, listBroadcastRecipients } from "@/lib/staffApi";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PreviewPane, SendBroadcastModal, TestEmailModal, fillTimeline, formatBytes, formatDuration, parseTestEmails } from "@/components/email/parts";
+import { getBroadcastTimeline, listBroadcastRecipients, sendQuickBroadcast, sendQuickBroadcastTest } from "@/lib/staffApi";
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -98,5 +98,40 @@ describe("email components", () => {
     await getBroadcastTimeline(7);
     expect(fetchMock.mock.calls[0][0]).toMatch(/\/broadcasts\/7\/recipients\/\?status=sent&delivery=opened&search=ada&page=2$/);
     expect(fetchMock.mock.calls[1][0]).toMatch(/\/broadcasts\/7\/timeline\/$/);
+  });
+});
+
+describe("quick broadcast (§4.13)", () => {
+  const fetchMock = vi.fn();
+  beforeEach(() => {
+    vi.stubGlobal("fetch", fetchMock);
+    localStorage.setItem("access_token", "staff-token");
+  });
+  afterEach(() => {
+    fetchMock.mockReset();
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+
+  it("posts to /misc/send-broadcast-mails, outside /staff", async () => {
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ message: "Broadcast is being sent", data: { broadcast_id: 57, status: "sending" } }), { status: 202 }),
+    );
+    const res = await sendQuickBroadcast({ subject: "Maintenance", message: "Down on Sunday" });
+    expect(res.data.broadcast_id).toBe(57);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toMatch(/\/misc\/send-broadcast-mails$/);
+    expect(String(url)).not.toMatch(/\/staff\//);
+    expect(JSON.parse(String((init as RequestInit).body))).toEqual({ subject: "Maintenance", message: "Down on Sunday" });
+  });
+
+  it("a test sends test_emails, and an empty list means your own address", async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ message: "Test email sent", data: { results: [] } }), { status: 200 }));
+    await sendQuickBroadcastTest({ subject: "S", message: "M", test_emails: [] });
+    expect(JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body))).toEqual({ subject: "S", message: "M", test_emails: [] });
+  });
+
+  it("test addresses are lower-cased and de-duplicated", () => {
+    expect(parseTestEmails("Ada@Eldoradosp.com, ada@eldoradosp.com; bo@x.ng")).toEqual(["ada@eldoradosp.com", "bo@x.ng"]);
   });
 });

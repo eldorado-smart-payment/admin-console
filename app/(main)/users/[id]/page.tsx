@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { fetchUserDetail, fetchUserLedger, reconcileUserWallet, sendMailToUser, updateUserRestriction, downloadUserTransactionStatement, type UserDetail as UserDetailType, type LedgerEntry, type StatementFileFormat } from "@/lib/api";
 import { Icon } from "@/components/ui/Icon";
+import { CustomerTierPanel } from "@/components/tiers/CustomerTier";
 
 const statusStyles: Record<string, string> = {
   active: "bg-[#E8F5E9] text-[#2E7D32]",
@@ -437,6 +438,8 @@ export default function UserDetailPage() {
               </div>
             )}
           </SectionCard>
+
+          <CustomerTierPanel userId={user.id} />
         </div>
 
         <div className="lg:col-span-4 space-y-6">

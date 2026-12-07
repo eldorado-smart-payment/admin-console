@@ -41,6 +41,7 @@ export default function FeeSchedulesPage() {
     { key: "provider", header: "Provider", className: "font-bold text-primary" },
     { key: "service", header: "Service", render: (f) => labelize(f.service) },
     { key: "rate", header: "Rate", render: (f) => <span className="tabular-nums">{describeRate(f)}</span> },
+    { key: "biller_match", header: "Billers", render: (f) => f.biller_match || <span className="text-outline">All</span> },
     { key: "band", header: "Amount band", render: (f) => <span className="tabular-nums">{describeBand(f)}</span> },
     { key: "vat_rate", header: "VAT", align: "right", render: (f) => (Number(f.vat_rate) ? `${Number(f.vat_rate)}%` : "—") },
     { key: "is_commission", header: "Paid to", render: (f) => (f.is_commission ? <Tag tone="green">Us (commission)</Tag> : <Tag tone="grey">Provider</Tag>) },
@@ -123,6 +124,7 @@ function CreateFeeModal({ onClose, onCreated }: { onClose: () => void; onCreated
     max_amount: "",
     vat_rate: "",
     effective_from: "",
+    biller_match: "",
     note: "",
   });
   const [isCommission, setIsCommission] = useState(false);
@@ -151,6 +153,7 @@ function CreateFeeModal({ onClose, onCreated }: { onClose: () => void; onCreated
       ...(f.max_amount && { max_amount: f.max_amount }),
       ...(f.vat_rate && { vat_rate: f.vat_rate }),
       ...(f.effective_from && { effective_from: localToIso(f.effective_from) }),
+      ...(f.biller_match.trim() && { biller_match: f.biller_match.trim() }),
       ...(f.note.trim() && { note: f.note.trim() }),
     };
     try {
@@ -211,6 +214,12 @@ function CreateFeeModal({ onClose, onCreated }: { onClose: () => void; onCreated
         <input type="checkbox" checked={isCommission} onChange={(e) => setIsCommission(e.target.checked)} />
         Commission: the provider pays us this amount (e.g. bill commission)
       </label>
+      <Field
+        label="Billers (optional)"
+        hint={'Comma-separated keywords, e.g. "ikeja, ikedc". The rate then applies only to billers whose name contains one of them; empty applies to every other biller.'}
+      >
+        <input className={inputCls} value={f.biller_match} onChange={upd("biller_match")} placeholder="ikeja, ikedc" />
+      </Field>
       <Field label="Note"><input className={inputCls} maxLength={255} value={f.note} onChange={upd("note")} /></Field>
       {problems.length > 0 && (
         <ul className="text-[12px] text-outline list-disc pl-5">{problems.map((p) => <li key={p}>{p}</li>)}</ul>

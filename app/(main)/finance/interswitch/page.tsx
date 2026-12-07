@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { interswitchColumns } from "@/components/finance/journal";
-import { BreakdownTable, DateRangeFields, PeriodNote, TotalsGrid } from "@/components/finance/Report";
+import { BreakdownTable, PeriodNote, PeriodPicker, TotalsGrid } from "@/components/finance/Report";
 import {
   Alert, DataTable, ExportButtons, FilterBar, Loading, PageHeader, Pager, Panel, SearchField, SelectField,
 } from "@/components/ui/kit";
@@ -27,11 +27,6 @@ export default function InterswitchPage() {
   const txnQuery = { ...txnFilters, page, page_size: 25 };
   const txns = useApi(() => listInterswitchTransactions(txnQuery), JSON.stringify(txnQuery));
 
-  const setDate = (key: "from" | "to", value: string) => {
-    setRange((r) => ({ ...r, [key]: value }));
-    setPage(1);
-  };
-
   return (
     <>
       <PageHeader
@@ -41,7 +36,7 @@ export default function InterswitchPage() {
         actions={<ExportButtons onExport={(fmt) => exportFile(INTERSWITCH_SUMMARY_PATH, summaryQuery, fmt, "interswitch-summary")} />}
       />
       <FilterBar>
-        <DateRangeFields from={range.from} to={range.to} onChange={setDate} />
+        <PeriodPicker from={range.from} to={range.to} onChange={(r) => { setRange(r); setPage(1); }} />
         <label className="flex items-center gap-2 text-body-sm pb-1.5">
           <input type="checkbox" checked={byDay} onChange={(e) => setByDay(e.target.checked)} /> Break down by day
         </label>

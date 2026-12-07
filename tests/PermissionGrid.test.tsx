@@ -50,44 +50,53 @@ describe("PermissionGrid", () => {
     expect(screen.getByRole("button", { name: /^Sessions/ })).toBeInTheDocument();
   });
 
-  it("sets a resource's access level like a GitHub token permission", () => {
+  it("ticks single actions, a whole row, a whole column and a whole app", () => {
     render(<Harness />);
     openApp("Transactions");
-    const access = screen.getByLabelText("Access to Bank");
-    fireEvent.change(access, { target: { value: "read" } });
+    fireEvent.click(screen.getByLabelText("View Bank"));
     expect(selected()).toBe("transaction.view_bank");
-    fireEvent.change(access, { target: { value: "write" } });
-    expect(selected()).toBe("transaction.add_bank,transaction.change_bank,transaction.view_bank");
-    fireEvent.change(access, { target: { value: "full" } });
-    expect(selected()).toContain("transaction.delete_bank");
-    fireEvent.change(access, { target: { value: "none" } });
+
+    fireEvent.click(screen.getByLabelText("All actions on Bank"));
+    expect(selected()).toBe("transaction.add_bank,transaction.change_bank,transaction.delete_bank,transaction.view_bank");
+    fireEvent.click(screen.getByLabelText("All actions on Bank"));
+    expect(selected()).toBe("");
+
+    fireEvent.click(screen.getByLabelText("Delete on every Transactions resource"));
+    expect(selected()).toBe("transaction.delete_bank");
+
+    fireEvent.click(screen.getByLabelText("Select all in Finance audit"));
+    expect(selected()).toContain("finance_audit.adjust_provider_wallet");
+    expect(selected()).toContain("finance_audit.delete_walletadjustment");
+  });
+
+  it("shows partly selected rows and apps as indeterminate", () => {
+    render(<Harness initial={["transaction.view_bank"]} />);
+    openApp("Transactions");
+    expect((screen.getByLabelText("All actions on Bank") as HTMLInputElement).indeterminate).toBe(true);
+    expect((screen.getByLabelText("Select all in Transactions") as HTMLInputElement).indeterminate).toBe(true);
+    expect(screen.getByText("1/4")).toBeInTheDocument();
+  });
+
+  it("lists special permissions as checkboxes, and has a read-only quick pick", () => {
+    render(<Harness />);
+    openApp("Finance audit");
+    fireEvent.click(screen.getByLabelText("Can credit or debit customer wallets at 9PSB"));
+    expect(selected()).toBe("finance_audit.adjust_provider_wallet");
+    fireEvent.click(screen.getByLabelText("View everything"));
+    expect(selected()).toBe("finance_audit.adjust_provider_wallet,finance_audit.view_walletadjustment,transaction.view_bank");
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
     expect(selected()).toBe("");
   });
 
-  it("lets Custom pick individual actions", () => {
-    render(<Harness />);
-    openApp("Transactions");
-    fireEvent.change(screen.getByLabelText("Access to Bank"), { target: { value: "custom" } });
-    fireEvent.click(screen.getByLabelText("Delete"));
-    expect(selected()).toBe("transaction.delete_bank");
-    expect(screen.getByLabelText("Access to Bank")).toHaveValue("custom");
-  });
-
-  it("lists special permissions as their own rows", () => {
-    render(<Harness />);
-    openApp("Finance audit");
-    const row = screen.getByLabelText("Can credit or debit customer wallets at 9PSB");
-    fireEvent.change(row, { target: { value: "on" } });
-    expect(selected()).toBe("finance_audit.adjust_provider_wallet");
-    expect(screen.getByText(/1 selected/)).toBeInTheDocument();
-  });
-
-  it("filters across apps and shows permissions granted by roles", () => {
+  it("filters across apps and shows permissions granted by roles as locked ticks", () => {
     render(<Harness inherited={{ "finance_audit.view_financial_audit": ["Finance – read"] }} />);
     expect(screen.getByText("+1 via roles")).toBeInTheDocument();
-    fireEvent.change(screen.getByPlaceholderText(/Filter permissions/), { target: { value: "financial audit" } });
+    fireEvent.change(screen.getByLabelText("Filter permissions"), { target: { value: "financial audit" } });
     const section = screen.getByRole("button", { name: /^Finance audit/ }).closest("section")!;
-    expect(within(section).getByText("Already granted by role: Finance – read")).toBeInTheDocument();
+    const box = within(section).getByLabelText("Can view financial audit reports") as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    expect(box.disabled).toBe(true);
+    expect(within(section).getByText(/granted by role: Finance – read/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Transactions/ })).not.toBeInTheDocument();
   });
 });

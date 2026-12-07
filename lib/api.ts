@@ -6,6 +6,8 @@ type RequestOptions = {
   headers?: Record<string, string>;
   /** Set to false to send no Authorization header (public endpoints such as set-password). */
   auth?: boolean;
+  /** Set to true for an endpoint outside `/staff`, e.g. `/misc/...`. */
+  root?: boolean;
 };
 
 /** An error response from the API. `status` is the HTTP status; `body` is the parsed JSON, if any. */
@@ -75,7 +77,7 @@ export async function apiRequest<T = unknown>(
     ...options.headers,
   };
 
-  const url = `${API_BASE}${endpoint}`;
+  const url = `${options.root ? process.env.NEXT_PUBLIC_API_BASE : API_BASE}${endpoint}`;
   const method = options.method || "POST";
   const body = options.body !== undefined ? JSON.stringify(options.body) : undefined;
 
@@ -407,24 +409,6 @@ export async function fetchHealthStatus() {
 }
 
 const MISC_BASE = `${process.env.NEXT_PUBLIC_API_BASE}/misc`;
-
-export async function sendBatchEmail(subject: string, message: string) {
-  const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (token) headers["Authorization"] = `Bearer ${token}`;
-  const res = await fetch(`${MISC_BASE}/send-maintenance-email/`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({ subject, message }),
-  });
-  if (!res.ok) {
-    const text = await res.text();
-    let data;
-    try { data = JSON.parse(text); } catch { data = {}; }
-    throw new Error(data.message || data.error || "Failed to send maintenance email");
-  }
-  return res.json();
-}
 
 export async function sendBatchNotification(title: string, message: string) {
   const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;

@@ -66,7 +66,7 @@ export function Panel({ title, actions, children, className = "" }: {
       {(title || actions) && (
         <div className="px-4 py-3 border-b border-outline-variant flex flex-wrap gap-2 justify-between items-center">
           {title && <h3 className="text-body-lg font-bold text-primary">{title}</h3>}
-          {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+          {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </div>
       )}
       {children}
@@ -294,6 +294,8 @@ export type Column<T> = {
   render?: (row: T) => ReactNode;
   align?: "left" | "right" | "center";
   className?: string;
+  /** Makes the column sortable: click its header to sort by this value. */
+  sortValue?: (row: T) => number | string | null | undefined;
 };
 
 export function DataTable<T>({ columns, rows, rowKey, loading, error, empty = "No records found.", onRowClick }: {
@@ -305,24 +307,58 @@ export function DataTable<T>({ columns, rows, rowKey, loading, error, empty = "N
   empty?: string;
   onRowClick?: (row: T) => void;
 }) {
+  const [sort, setSort] = useState<{ key: string; desc: boolean } | null>(null);
   if (error) return <div className="p-4"><Alert tone="error">{error}</Alert></div>;
   if (loading && rows.length === 0) return <Loading />;
   if (rows.length === 0) return <div className="p-6 text-center text-body-sm text-on-surface-variant">{empty}</div>;
   const alignCls = (a?: string) => (a === "right" ? "text-right" : a === "center" ? "text-center" : "text-left");
+  const sortCol = sort && columns.find((c) => c.key === sort.key && c.sortValue);
+  let shown = rows;
+  if (sortCol && sort) {
+    const val = sortCol.sortValue!;
+    shown = [...rows].sort((a, b) => {
+      const x = val(a);
+      const y = val(b);
+      if (x === y) return 0;
+      if (x === null || x === undefined) return 1;
+      if (y === null || y === undefined) return -1;
+      const cmp = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y));
+      return sort.desc ? -cmp : cmp;
+    });
+  }
   return (
     <div className={`overflow-x-auto ${loading ? "opacity-60" : ""}`}>
       <table className="w-full border-collapse">
         <thead>
           <tr className="bg-primary">
             {columns.map((c) => (
-              <th key={c.key} className={`px-3 py-3 font-semibold text-[11px] text-on-primary uppercase tracking-wider whitespace-nowrap ${alignCls(c.align)}`}>
-                {c.header}
+              <th
+                key={c.key}
+                aria-sort={sort?.key === c.key ? (sort.desc ? "descending" : "ascending") : undefined}
+                className={`px-3 py-3 font-semibold text-[11px] text-on-primary uppercase tracking-wider whitespace-nowrap ${alignCls(c.align)}`}
+              >
+                {c.sortValue ? (
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-0.5 uppercase hover:underline"
+                    title="Sort by this column"
+                    onClick={() => setSort((s) => (s?.key === c.key ? { key: c.key, desc: !s.desc } : { key: c.key, desc: c.align === "right" }))}
+                  >
+                    {c.header}
+                    <Icon
+                      name={sort?.key === c.key ? (sort.desc ? "arrow_downward" : "arrow_upward") : "unfold_more"}
+                      className={`text-[13px] ${sort?.key === c.key ? "" : "opacity-50"}`}
+                    />
+                  </button>
+                ) : (
+                  c.header
+                )}
               </th>
             ))}
           </tr>
         </thead>
         <tbody className="divide-y divide-outline-variant">
-          {rows.map((row, i) => (
+          {shown.map((row, i) => (
             <tr
               key={rowKey(row, i)}
               onClick={onRowClick ? () => onRowClick(row) : undefined}

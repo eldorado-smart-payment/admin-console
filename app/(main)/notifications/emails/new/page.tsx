@@ -20,7 +20,7 @@ export default function NewEmailPage() {
     setError(null);
     try {
       const res = await createBroadcast({ subject: subject.trim(), preheader: preheader.trim() });
-      router.replace(`/emails/${res.data.id}/edit`);
+      router.replace(`/notifications/emails/${res.data.id}/edit`);
     } catch (err) {
       setError(errorMessage(err, "Could not create the email"));
       setBusy(false);
@@ -29,7 +29,7 @@ export default function NewEmailPage() {
 
   return (
     <>
-      <PageHeader crumbs={["Terminal", "Email Hub", "New email"]} title="New email" description="Name it, then design it in the builder." />
+      <PageHeader crumbs={["Notifications", "Email broadcasts", "New email"]} title="New email" description="Name it, then design it in the builder." />
       <Panel>
         <form onSubmit={submit} className="p-4 space-y-4 max-w-2xl">
           {error && <Alert tone="error">{error}</Alert>}
@@ -43,7 +43,7 @@ export default function NewEmailPage() {
             <button type="submit" className={btnPrimary} disabled={busy || !subject.trim()}>
               {busy ? "Creating…" : "Create and open the builder"}
             </button>
-            <Link href="/emails" className={btnSecondary}>Cancel</Link>
+            <Link href="/notifications/emails" className={btnSecondary}>Cancel</Link>
           </div>
         </form>
       </Panel>

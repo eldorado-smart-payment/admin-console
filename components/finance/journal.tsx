@@ -41,6 +41,7 @@ export const journalColumns: Column<JournalEntry>[] = [
   { key: "direction", header: "Direction", render: (e) => <Tag value={e.direction} /> },
   { key: "user_email", header: "Customer", render: (e) => e.user_email ?? "—" },
   money("gross_amount", "Gross"),
+  money("customer_paid", "Customer paid"),
   money("customer_fee", "Fee"),
   money("provider_cost", "Provider cost"),
   money("net_profit", "Net profit"),

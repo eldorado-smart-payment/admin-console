@@ -46,7 +46,10 @@ export const CHANNELS = [
 export const DIRECTIONS = ["inflow", "outflow", "internal"] as const;
 export const ENTRY_STATUSES = ["pending", "completed", "reversed", "failed"] as const;
 export const SETTLEMENT_STATUSES = ["unsettled", "settled", "mismatch", "not_applicable"] as const;
-export const COST_SOURCES = ["settlement", "response", "schedule", "unknown"] as const;
+export const COST_SOURCES = ["settlement", "response", "schedule", "unknown", "none"] as const;
+export const PRODUCTS = ["transfers", "bills", "card_topups", "wallet_funding", "other"] as const;
+export const P2P_ROUTES = ["9psb", "internal_ledger"] as const;
+export const CARD_TYPES = ["VERVE", "VISA", "MASTERCARD", "AMEX", "DISCOVER", "CARD", "UNKNOWN"] as const;
 export const EXCEPTION_TYPES = [
   "missing_internal", "missing_provider", "amount_mismatch", "fee_mismatch", "stuck_pending", "balance_variance",
 ] as const;
@@ -244,6 +247,56 @@ export const getFloatPosition = () => get<FloatPosition>(`${FA}/reports/float-po
 export type BillFilters = DateRange & { provider?: string; category?: string; group_by?: string };
 export const getBillsReport = (q: BillFilters) => get<Report>(BILLS_PATH, q);
 
+// ─── Finance audit: economics and hubs (§7) ─────────────────────────────────
+
+/** The same money breakdown at every level of the economics report. */
+export type EconomicsRow = {
+  count: number;
+  amount: Money;
+  customer_paid: Money;
+  eldorado_fee: Money;
+  provider_commission: Money;
+  eldorado_commission: Money;
+  provider_fee: Money;
+  vat_on_provider_fee: Money;
+  eldorado_after_provider_fee: Money;
+  stamp_duty: Money;
+  cashback_cost: Money;
+  agent_commission: Money;
+  net_profit: Money;
+  eldorado_margin_rate: number | null;
+  provider_fee_rate: number | null;
+  pending_count: number;
+  pending_amount: Money;
+  failed_count: number;
+  failed_amount: Money;
+  unknown_provider_fee_count: number;
+};
+
+type WithTotals = { totals: EconomicsRow };
+
+export type Economics = {
+  totals: EconomicsRow;
+  by_product: (EconomicsRow & { product: string })[];
+  transfers: WithTotals & {
+    interbank: WithTotals & { by_provider: (EconomicsRow & { provider: string })[] };
+    p2p: WithTotals & { by_route: (EconomicsRow & { route: string })[] };
+  };
+  bills: WithTotals & {
+    by_provider: (WithTotals & { provider: string; biller_types: (EconomicsRow & { biller_type: string })[] })[];
+  };
+  card_topups: WithTotals & {
+    by_provider: (WithTotals & { provider: string; card_types: (EconomicsRow & { card_type: string })[] })[];
+  };
+  wallet_funding: WithTotals & { by_channel: (EconomicsRow & { channel: string })[] };
+  other: WithTotals & { by_channel: (EconomicsRow & { channel: string })[] };
+  lines: (EconomicsRow & { product: string; channel: string; provider: string; category: string })[];
+  period: Period;
+};
+
+export const ECONOMICS_PATH = `${FA}/reports/economics/`;
+export const getEconomics = (q: DateRange & { provider?: string }) => get<Economics>(ECONOMICS_PATH, q);
+
 // ─── Finance audit: bill payment audit (§8, `bills/`) ───────────────────────
 
 export const BILL_PROVIDERS = ["9psb", "flutterwave"] as const;
@@ -267,6 +320,8 @@ export type BillAuditRow = {
   biller?: string;
   count: number;
   total_spent: Money;
+  /** What customers were debited: total_spent plus our fee. */
+  customer_paid?: Money;
   customer_fee: Money;
   provider_commission: Money;
   revenue: Money;
@@ -391,6 +446,8 @@ export type JournalEntry = {
   provider_reference: string;
   session_id: string;
   gross_amount: Money;
+  /** Everything the customer parted with (see reports/economics/). 0 on entries synced before the field existed. */
+  customer_paid?: Money;
   customer_fee: Money;
   provider_cost: Money;
   provider_cost_source: string;
@@ -684,6 +741,8 @@ export type FeeSchedule = {
   vat_rate: number | string;
   effective_from: string;
   effective_to: string | null;
+  /** Comma-separated biller keywords; empty applies to every biller no keyword row matches. */
+  biller_match?: string;
   note: string;
   created_by: number | null;
   created_at: string;
@@ -700,6 +759,7 @@ export type FeeSchedulePayload = {
   max_amount?: string | null;
   is_commission: boolean;
   vat_rate?: string;
+  biller_match?: string;
   effective_from?: string;
   note?: string;
 };
@@ -822,6 +882,47 @@ export const listProviders = (q: { category?: string; in_use?: string; refresh?:
   });
 export const getProvider = (key: string, refresh = false) =>
   get<ProviderDetail>(`/providers/${encodeURIComponent(key)}/`, { refresh: refresh ? "true" : undefined });
+
+// ─── Account tiers (§17) ────────────────────────────────────────────────────
+
+export const TIERS = ["tier0", "tier1", "tier2", "tier3"] as const;
+
+/** Naira as strings; null means unlimited. */
+export type TierLimits = {
+  tier?: string;
+  single_transfer: string | null;
+  daily_transfer: string | null;
+  max_balance: string | null;
+  single_inflow: string | null;
+  single_airtime: string | null;
+  daily_airtime: string | null;
+  single_betting: string | null;
+  daily_betting: string | null;
+};
+
+export type TierInfo = { tier: string; limits: TierLimits; requirements: string[]; customers: number };
+
+export type CustomerTier = {
+  tier: string;
+  limits: TierLimits;
+  requirements: string[];
+  next_tier: string | null;
+  next_tier_requirements: string[];
+  used_today: { transfers: string; bills: string; total: string; airtime: string; betting: string };
+  remaining_today: { transfers: string | null; airtime: string | null; betting: string | null };
+  user: { id: number; email: string; name: string };
+  account: { balance: string; balance_cap: string | null; over_cap: boolean; outbound_locked: boolean; lock_reason: string | null } | null;
+};
+
+export type LockedAccount = { user_id: number; email: string; tier: string; balance: string; balance_cap: string | null };
+
+export const listTiers = () => get<{ tiers: TierInfo[]; locked_for_balance_cap: number; note?: string }>("/tiers/");
+export const getCustomerTier = (userId: number | string) => get<CustomerTier>(`/tiers/users/${userId}/`);
+export const downgradeCustomerTier = (userId: number | string, body: { tier: string; reason: string }) =>
+  send<CustomerTier>("POST", `/tiers/users/${userId}/downgrade/`, body);
+export const refreshCustomerTier = (userId: number | string) => send<CustomerTier>("POST", `/tiers/users/${userId}/refresh/`);
+export const listLockedAccounts = (q: { page?: number; page_size?: number } = {}) =>
+  get<Paginated<LockedAccount>>("/tiers/locked-accounts/", q);
 
 // ─── Email broadcasts (email_broadcast_api_contract.md) ──────────────────────
 
@@ -960,11 +1061,27 @@ export const previewBroadcastHtml = (body: { subject: string; preheader?: string
   send<BroadcastPreview>("POST", `${BC}/preview/`, body);
 export const previewBroadcast = (id: number | string) => get<BroadcastPreview>(`${BC}/${id}/preview/`);
 export const sendBroadcastTest = (id: number | string, emails?: string[]) =>
-  send<{ results: { email: string; sent: boolean; error?: string }[] }>(
+  send<TestSendResults>(
     "POST",
     `${BC}/${id}/test/`,
     emails && emails.length ? { emails } : {},
   );
+/** Test recipients: 1 to 5 addresses. Each result says whether that address was sent to. */
+export type TestSendResults = { results: { email: string; sent: boolean; error?: string }[] };
+
+/**
+ * POST /misc/send-broadcast-mails (§4.13): a plain-text email to every customer.
+ * With `test_emails` it goes only to those addresses (an empty list means your own);
+ * without, it starts a real broadcast and answers 202 with its id.
+ */
+export const QUICK_BROADCAST_PATH = "/misc/send-broadcast-mails";
+export async function sendQuickBroadcastTest(body: { subject: string; message: string; test_emails: string[] }) {
+  return (await apiRequest<Envelope<TestSendResults>>(QUICK_BROADCAST_PATH, { method: "POST", body, root: true })).body;
+}
+export async function sendQuickBroadcast(body: { subject: string; message: string }) {
+  return (await apiRequest<Envelope<{ broadcast_id: number; status: string }>>(QUICK_BROADCAST_PATH, { method: "POST", body, root: true })).body;
+}
+
 export const sendBroadcast = (id: number | string, confirm_subject: string) =>
   send<Broadcast>("POST", `${BC}/${id}/send/`, { confirm_subject });
 export const cancelBroadcast = (id: number | string) => send<Broadcast>("POST", `${BC}/${id}/cancel/`);

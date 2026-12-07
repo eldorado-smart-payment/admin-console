@@ -7,7 +7,7 @@
  */
 import Link from "next/link";
 import { useState } from "react";
-import { DateRangeFields } from "@/components/finance/Report";
+import { PeriodPicker } from "@/components/finance/Report";
 import {
   Alert, Field, Modal, SearchField, SelectField, TextField, btnPrimary, btnSecondary, type Column,
 } from "@/components/ui/kit";
@@ -35,7 +35,7 @@ export function BillFilterFields<F extends BillFilterValues>({ filters, set }: {
   const types = useBillerTypeOptions();
   return (
     <>
-      <DateRangeFields from={filters.from} to={filters.to} onChange={(k, v) => set(k, v)} />
+      <PeriodPicker from={filters.from} to={filters.to} onChange={(r) => { set("from", r.from); set("to", r.to); }} />
       <SelectField label="Provider" value={filters.provider} onChange={(v) => set("provider", v)} options={BILL_PROVIDERS} className="w-36" />
       <SelectField label="Biller type" value={filters.biller_type} onChange={(v) => set("biller_type", v)} options={types} />
       <SearchField label="Biller" value={filters.biller} onChange={(v) => set("biller", v)} placeholder="Name contains, e.g. IKEDC" />
