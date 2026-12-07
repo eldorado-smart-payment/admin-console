@@ -10,6 +10,7 @@ export const NAV_ITEMS = [
   { label: "Providers", icon: "lan", href: "/providers" },
   { label: "Admin Console", icon: "admin_panel_settings", href: "/admin" },
   { label: "Users", icon: "group", href: "/users" },
+  { label: "Account Migration", icon: "move_up", href: "/migrations" },
   { label: "Notifications", icon: "notifications", href: "/notifications" },
   { label: "Compliance", icon: "gavel", href: "/kyc" },
   { label: "Account Tiers", icon: "workspace_premium", href: "/tiers" },

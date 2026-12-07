@@ -171,6 +171,8 @@ const toneByValue: Record<string, keyof typeof tagTones> = {
   bounced: "red", complained: "red", rejected: "red",
   // Cashback and bulk transfers
   earn: "green", spend: "blue", refund: "blue", earn_reversal: "red", partially_completed: "amber", scheduled: "blue",
+  // Account migration
+  ok: "green", success: "green", done: "green", error: "red", skipped: "grey", needs_review: "amber", in_progress: "blue", running: "blue", paused: "amber", cancelled: "grey",
 };
 
 export function Tag({ value, tone, children }: { value?: string | boolean | null; tone?: keyof typeof tagTones; children?: ReactNode }) {

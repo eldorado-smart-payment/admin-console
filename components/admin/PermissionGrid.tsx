@@ -23,7 +23,7 @@ const APP_INFO: Record<string, { label: string; description: string; icon: strin
   finance_audit: { label: "Finance audit", icon: "query_stats", description: "Reports, hubs, journal, settlements, exceptions, fee schedules, wallet adjustments and the bill payment audit." },
   staff: { label: "Admin users", icon: "badge", description: "Staff profiles: inviting, editing and suspending admin users." },
   auth: { label: "Roles & users", icon: "admin_panel_settings", description: "Roles (groups), the permission catalogue and user accounts." },
-  accounts: { label: "Customer accounts", icon: "group", description: "Customer users, their account records and the cashback ledger (Cashback Hub)." },
+  accounts: { label: "Customer accounts", icon: "group", description: "Customer users, their account records, the cashback ledger (Cashback Hub) and account migration (view, migrate one customer, bulk runs)." },
   transaction: { label: "Transactions", icon: "receipt_long", description: "Transfers, banks, disputes, refunds and payment links." },
   bulk_transfer: { label: "Bulk transfers", icon: "groups", description: "Customers' transfer groups and bulk transfer runs (Bulk Transfer Hub)." },
   bill_payment: { label: "Bill payments", icon: "payments", description: "Airtime, data, electricity and other bill payments." },

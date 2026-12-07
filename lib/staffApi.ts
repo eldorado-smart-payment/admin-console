@@ -2,7 +2,7 @@
  * Typed client for the staff API contract (api_contract.md):
  * admin users, roles, permissions, finance audit, banks and audit logs.
  */
-import { apiClient, apiRequest, apiUpload, downloadExport } from "@/lib/api";
+import { apiClient, apiRequest, apiUpload, downloadExport, downloadFile } from "@/lib/api";
 import { toQuery } from "@/lib/format";
 
 type Query = Record<string, string | number | boolean | undefined | null>;
@@ -1355,3 +1355,185 @@ export const listBulkRuns = (q: BulkRunFilters) => get<Paginated<BulkRun>>(BULK_
 export const getBulkRun = (id: number | string) => get<BulkRun & { items: BulkRunItem[] }>(`${BULK_RUNS_PATH}${id}/`);
 export const listBulkGroups = (q: BulkGroupFilters) => get<Paginated<BulkGroup>>(BULK_GROUPS_PATH, q);
 export const getBulkGroup = (id: number | string) => get<BulkGroupDetail>(`${BULK_GROUPS_PATH}${id}/`);
+
+// ─── Account migration (account_migration_api_contract.md) ─────────────────
+
+export const MIGRATION_STEPS = [
+  "preflight", "lock", "snapshot", "balance_check", "virtual_account", "move_funds", "suspend_wallet", "verify_empty", "finalize", "notify",
+] as const;
+export type MigrationStep = (typeof MIGRATION_STEPS)[number];
+export const MIGRATION_STATUSES = ["pending", "in_progress", "completed", "needs_review", "failed", "rolled_back"] as const;
+export type MigrationStatus = (typeof MIGRATION_STATUSES)[number];
+export const MIGRATION_APPS = ["v2", "v1", "dormant"] as const;
+export type MigrationApp = (typeof MIGRATION_APPS)[number];
+export const MIGRATION_STATES = ["not_migrated", "migrated", "migrated_unverified", ...MIGRATION_STATUSES.filter((s) => s !== "completed")] as const;
+export const RUN_SCOPES = ["v2_active", "v1_only", "dormant", "all", "user_ids"] as const;
+export type RunScope = (typeof RUN_SCOPES)[number];
+export const MIGRATION_RUN_STATUSES = ["running", "paused", "completed", "cancelled"] as const;
+
+export type MigrationSettings = { enabled: boolean; on_login: boolean; balance_tolerance: string; active_days: number };
+
+export type MigrationMove = Record<string, unknown> & {
+  id?: number;
+  amount?: string;
+  reference?: string;
+  provider_reference?: string;
+  status?: string;
+  created_at?: string;
+};
+export type MigrationLogEntry = Record<string, unknown> & {
+  step?: string;
+  result?: string;
+  status?: string;
+  message?: string;
+  detail?: string;
+  at?: string;
+  time?: string;
+  created_at?: string;
+};
+
+export type Migration = {
+  status: MigrationStatus;
+  step: MigrationStep | "" | null;
+  trigger: string;
+  run_id: number | null;
+  legacy_account_number: string;
+  virtual_account_number: string;
+  had_virtual_account: boolean;
+  wallet_balance_before: string | null;
+  ledger_balance_before: string | null;
+  moved_amount: string | null;
+  wallet_suspended: boolean;
+  attempts: number;
+  last_error: string;
+  started_at: string | null;
+  completed_at: string | null;
+  notified_at: string | null;
+  updated_at: string | null;
+  // Detail only
+  moves?: MigrationMove[];
+  log?: MigrationLogEntry[];
+  legacy_account_name?: string;
+  legacy_bank_name?: string;
+  previous_account_type?: string;
+  review_note?: string;
+  reviewed_by?: string | null;
+  reviewed_at?: string | null;
+  initiated_by?: string | null;
+};
+
+export type MigrationCustomer = {
+  user_id: number;
+  name: string;
+  email: string;
+  phone_number: string;
+  app: MigrationApp;
+  account_type: string;
+  account_number: string;
+  bank_name: string;
+  wallet_status: string;
+  outbound_locked: boolean;
+  lock_reason: string | null;
+  migrated: boolean;
+  date_migrated: string | null;
+  migration: Migration | null;
+};
+export type MigrationCustomerDetail = MigrationCustomer & { legacy_account_number?: string; ledger_balance?: string };
+
+export type MigrationRun = {
+  id: number;
+  status: (typeof MIGRATION_RUN_STATUSES)[number];
+  scope: RunScope;
+  per_minute: number;
+  total: number;
+  processed: number;
+  remaining: number;
+  completed: number;
+  failed: number;
+  needs_review: number;
+  skipped: number;
+  moved_total: string;
+  progress_percent: number;
+  pause_reason: string;
+  created_by: string;
+  started_at: string | null;
+  finished_at: string | null;
+  last_tick_at: string | null;
+};
+
+export type MigrationSummary = {
+  settings: MigrationSettings;
+  accounts: number;
+  migrated: number;
+  not_migrated: number;
+  not_migrated_by_app: Record<MigrationApp, number>;
+  migrated_unverified: number;
+  by_status: Record<MigrationStatus, number>;
+  moved_total: string;
+  open_run: MigrationRun | null;
+};
+
+export type WalletCheck = { legacy_account_number: string; wallet_balance: string | null; ledger_balance: string | null; error: string | null };
+
+export type DryRun = {
+  can_migrate: boolean;
+  account_number: string;
+  legacy_account_number: string;
+  had_virtual_account: boolean;
+  will_create_virtual_account: boolean;
+  ledger_balance: string;
+  wallet_balance: string;
+  difference: string;
+  balance_matches: boolean;
+  will_notify: boolean;
+  switch_enabled: boolean;
+  blockers: string[];
+};
+
+export type RunBody = { scope: RunScope; user_ids?: number[]; limit?: number; per_minute?: number };
+export type RunPreview = {
+  scope: RunScope;
+  total: number;
+  per_minute: number;
+  estimated_minutes: number;
+  confirm_text: string;
+  sample: { id: number; email: string; first_name: string; last_name: string }[];
+  switch_enabled: boolean;
+  open_run: MigrationRun | null;
+};
+
+export type MigrationListFilters = { page?: number; page_size?: number; state?: string; app?: string; search?: string; run?: string | number };
+export type ResolveAction = "retry" | "mark_completed" | "release";
+
+const AM = "/account-migrations";
+export const getMigrationSummary = () => get<MigrationSummary>(`${AM}/summary/`);
+export const listMigrationCustomers = (q: MigrationListFilters) => get<Paginated<MigrationCustomer>>(`${AM}/`, q);
+export const downloadMigrationCustomersCsv = (q: MigrationListFilters) =>
+  downloadFile(`${AM}/${toQuery({ ...q, page: undefined, page_size: undefined, format: "csv" })}`, `account-migrations-${new Date().toISOString().slice(0, 10)}.csv`);
+export const getMigrationCustomer = (userId: number | string) => get<MigrationCustomerDetail>(`${AM}/${userId}/`);
+export const checkMigrationWallet = (userId: number | string) => get<WalletCheck>(`${AM}/${userId}/wallet/`);
+export const dryRunMigration = (userId: number | string) =>
+  send<DryRun>("POST", `${AM}/${userId}/migrate/`, { dry_run: true }).then((r) => r.data);
+export const runMigration = (userId: number | string, confirm: string, stop_after?: MigrationStep) =>
+  send<MigrationCustomerDetail>("POST", `${AM}/${userId}/migrate/`, stop_after ? { confirm, stop_after } : { confirm });
+export const resolveMigration = (userId: number | string, action: ResolveAction, note: string) =>
+  send<MigrationCustomerDetail>("POST", `${AM}/${userId}/resolve/`, note ? { action, note } : { action });
+export const sweepMigration = (userId: number | string) =>
+  send<{ moved_amount?: string; amount?: string; migration: Migration }>("POST", `${AM}/${userId}/sweep/`);
+export const rollbackMigration = (userId: number | string, note: string) =>
+  send<MigrationCustomerDetail>("POST", `${AM}/${userId}/rollback/`, { confirm: "ROLLBACK", note });
+
+export const getMigrationSettings = () => get<MigrationSettings>(`${AM}/settings/`);
+export const updateMigrationSettings = (body: Partial<Pick<MigrationSettings, "enabled" | "on_login">>) =>
+  send<MigrationSettings>("PATCH", `${AM}/settings/`, body).then((r) => r.data);
+export const sendUpgradeNotices = (body: { channels: ("email" | "push")[]; limit?: number; dry_run?: boolean }) =>
+  send<{ customers: number; channels: string[] }>("POST", `${AM}/upgrade-notices/`, body);
+
+export const previewMigrationRun = (body: RunBody) => send<RunPreview>("POST", `${AM}/runs/preview/`, body).then((r) => r.data);
+export const startMigrationRun = (body: RunBody & { confirm: string }) => send<MigrationRun>("POST", `${AM}/runs/`, body);
+export const listMigrationRuns = (q: { page?: number; page_size?: number; status?: string }) => get<Paginated<MigrationRun>>(`${AM}/runs/`, q);
+export const getMigrationRun = (id: number | string) => get<MigrationRun>(`${AM}/runs/${id}/`);
+export const migrationRunAction = (id: number | string, action: "pause" | "resume" | "cancel" | "retry-failed") =>
+  send<MigrationRun>("POST", `${AM}/runs/${id}/${action}/`);
+export const listMigrationRunCustomers = (id: number | string, q: { page?: number; page_size?: number; status?: string }) =>
+  get<Paginated<MigrationCustomer>>(`${AM}/runs/${id}/customers/`, q);

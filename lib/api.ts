@@ -117,13 +117,17 @@ export async function apiUpload<T = unknown>(endpoint: string, form: FormData, m
  */
 export async function downloadExport(endpoint: string, format: "csv" | "xlsx", fallbackName: string) {
   const sep = endpoint.includes("?") ? "&" : "?";
-  const res = await fetch(`${API_BASE}${endpoint}${sep}export=${format}`, { headers: authHeaders() });
+  return downloadFile(`${endpoint}${sep}export=${format}`, `${fallbackName}-${new Date().toISOString().slice(0, 10)}.${format}`);
+}
+
+/** Download a staff endpoint that answers with a file, saving it under the server's filename (or `fallbackName`). */
+export async function downloadFile(endpoint: string, fallbackName: string) {
+  const res = await fetch(`${API_BASE}${endpoint}`, { headers: authHeaders() });
   if (!res.ok) throw toApiError(res, await parseBody(res));
 
   const disposition = res.headers.get("Content-Disposition") || "";
   const match = disposition.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i);
-  const today = new Date().toISOString().slice(0, 10);
-  const filename = match ? decodeURIComponent(match[1]) : `${fallbackName}-${today}.${format}`;
+  const filename = match ? decodeURIComponent(match[1]) : fallbackName;
 
   const blob = await res.blob();
   const url = window.URL.createObjectURL(blob);
