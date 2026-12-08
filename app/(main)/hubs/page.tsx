@@ -17,7 +17,7 @@ const HUBS = [
 
 export default function HubsOverviewPage() {
   const { filters, set, reset } = useFilters({ ...monthToDate() });
-  const { data, loading, error } = useApi(() => getEconomicsOrNull(filters), JSON.stringify(filters));
+  const { data, loading, error } = useApi(() => getEconomicsOrNull(filters), `hub-economics:${JSON.stringify(filters)}`);
 
   return (
     <>

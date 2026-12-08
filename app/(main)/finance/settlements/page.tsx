@@ -42,7 +42,7 @@ export default function SettlementsPage() {
   const [modal, setModal] = useState<"upload" | "pull" | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
   const query = { ...filters, page, page_size: 25 };
-  const { data, loading, error, reload } = useApi(() => listSettlements(query), JSON.stringify(query));
+  const { data, loading, error, reload } = useApi(() => listSettlements(query), `settlements:${JSON.stringify(query)}`);
 
   return (
     <>

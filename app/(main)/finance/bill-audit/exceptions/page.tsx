@@ -40,7 +40,7 @@ export default function BillAuditExceptionsPage() {
   const { filters, set, reset, page, setPage } = useFilters({ status: "open", type: "", provider: "" });
   const [open, setOpen] = useState<ReconException | null>(null);
   const query = { ...filters, page, page_size: 25 };
-  const { data, loading, error, reload } = useApi(() => listBillAuditExceptions(query), JSON.stringify(query));
+  const { data, loading, error, reload } = useApi(() => listBillAuditExceptions(query), `bill-audit-exc:${JSON.stringify(query)}`);
 
   return (
     <>

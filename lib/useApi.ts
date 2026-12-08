@@ -5,24 +5,67 @@ import { errorMessage } from "@/lib/format";
 
 type Settled<T> = { key: string | null; tick: number; data: T | null; error: string | null };
 
-/**
- * Run `fetcher` whenever `key` changes (pass a string built from the request's
- * inputs, e.g. JSON.stringify(filters)). Pass `null` as the key to skip fetching.
- *
- * While a new request is in flight the previous data stays available (lists dim
- * rather than blank out). Responses from superseded requests are ignored.
- */
+
+const CACHE_TTL_MS = 5 * 60 * 1000;
+const CACHE_MAX = 100;
+type CacheEntry = { data: unknown; timer: ReturnType<typeof setTimeout> };
+const cache = new Map<string, CacheEntry>();
+
+function readCache<T>(key: string | null): { data: T } | undefined {
+  const entry = key === null ? undefined : cache.get(key);
+  return entry && { data: entry.data as T };
+}
+
+function writeCache(key: string, data: unknown) {
+  const old = cache.get(key);
+  if (old) {
+    clearTimeout(old.timer);
+    cache.delete(key); // re-insert so the Map's order stays least-recently-written first
+  }
+  const timer = setTimeout(() => {
+    if (cache.get(key)?.timer === timer) cache.delete(key);
+  }, CACHE_TTL_MS);
+  cache.set(key, { data, timer });
+  if (cache.size > CACHE_MAX) {
+    const [oldestKey, oldest] = cache.entries().next().value!;
+    clearTimeout(oldest.timer);
+    cache.delete(oldestKey);
+  }
+}
+
+function dropCache(key: string) {
+  clearTimeout(cache.get(key)?.timer);
+  cache.delete(key);
+}
+
+/** Forget every cached response, e.g. on logout so the next staff member sees nothing of ours. */
+export function clearApiCache() {
+  for (const entry of cache.values()) clearTimeout(entry.timer);
+  cache.clear();
+}
+
+
 export function useApi<T>(fetcher: () => Promise<T>, key: string | null) {
   const [tick, setTick] = useState(0);
-  const [settled, setSettled] = useState<Settled<T>>({ key: null, tick: -1, data: null, error: null });
+  const [settled, setSettled] = useState<Settled<T>>(() => ({ key: null, tick: -1, data: readCache<T>(key)?.data ?? null, error: null }));
   const runFetcher = useEffectEvent(() => fetcher());
+
+  // When the key changes, show what we last saw for it (if anything) until the request returns.
+  const [shownKey, setShownKey] = useState(key);
+  if (key !== shownKey) {
+    setShownKey(key);
+    const cached = readCache<T>(key);
+    if (cached) setSettled((s) => ({ ...s, data: cached.data }));
+  }
 
   useEffect(() => {
     if (key === null) return;
     let cancelled = false;
     runFetcher()
       .then((data) => {
-        if (!cancelled) setSettled({ key, tick, data, error: null });
+        if (cancelled) return;
+        writeCache(key, data);
+        setSettled({ key, tick, data, error: null });
       })
       .catch((err) => {
         if (!cancelled) setSettled((s) => ({ key, tick, data: s.data, error: errorMessage(err, "Failed to load") }));
@@ -35,12 +78,19 @@ export function useApi<T>(fetcher: () => Promise<T>, key: string | null) {
   const loading = key !== null && (settled.key !== key || settled.tick !== tick);
   const reload = useCallback(() => setTick((t) => t + 1), []);
   /** Replace the data locally, e.g. with the object a mutation returned. */
-  const setData = useCallback((next: SetStateAction<T | null>) => {
-    setSettled((s) => ({
-      ...s,
-      data: typeof next === "function" ? (next as (prev: T | null) => T | null)(s.data) : next,
-    }));
-  }, []);
+  const setData = useCallback(
+    (next: SetStateAction<T | null>) => {
+      setSettled((s) => {
+        const data = typeof next === "function" ? (next as (prev: T | null) => T | null)(s.data) : next;
+        if (key !== null) {
+          if (data === null) dropCache(key);
+          else writeCache(key, data);
+        }
+        return { ...s, data };
+      });
+    },
+    [key],
+  );
 
   return { data: settled.data, setData, error: loading ? null : settled.error, loading, reload };
 }
@@ -68,4 +118,35 @@ export function useFilters<F extends Record<string, string>>(initial: F) {
     setPage(1);
   }, [initialFilters]);
   return { filters, set, reset, page, setPage };
+}
+
+/**
+ * Call `reload` every `ms` while `active`, e.g. to follow a running job.
+ * Pauses while the tab is in the background (no requests nobody will see) and
+ * refreshes straight away when the tab is shown again.
+ */
+export function usePoll(reload: () => void, active: boolean, ms = 15000) {
+  const tick = useEffectEvent(() => reload());
+  useEffect(() => {
+    if (!active) return;
+    const timer: { id?: ReturnType<typeof setInterval> } = {};
+    const start = () => {
+      clearInterval(timer.id);
+      timer.id = setInterval(() => tick(), ms);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        tick();
+        start();
+      } else {
+        clearInterval(timer.id);
+      }
+    };
+    if (document.visibilityState === "visible") start();
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      clearInterval(timer.id);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [active, ms]);
 }

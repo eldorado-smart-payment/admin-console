@@ -8,7 +8,7 @@ import { useApi, useFilters } from "@/lib/useApi";
 
 export default function BillAuditBillersPage() {
   const { filters, set, reset } = useFilters({ ...monthToDate(), provider: "", biller_type: "", biller: "" });
-  const { data, loading, error } = useApi(() => getBillAuditBillers(filters), JSON.stringify(filters));
+  const { data, loading, error } = useApi(() => getBillAuditBillers(filters), `bill-audit-billers:${JSON.stringify(filters)}`);
 
   return (
     <>

@@ -61,9 +61,8 @@ export function NewRunPanel({ onStarted, disabledReason }: { onStarted: (run: Mi
       setTyped("");
     } catch (err) {
       setError(errorMessage(err));
-    } finally {
-      setBusy(null);
     }
+    setBusy(null);
   };
   const start = async () => {
     if (!preview) return;
@@ -81,9 +80,8 @@ export function NewRunPanel({ onStarted, disabledReason }: { onStarted: (run: Mi
         setTyped("");
       }
       setError(errorMessage(err));
-    } finally {
-      setBusy(null);
     }
+    setBusy(null);
   };
 
   return (

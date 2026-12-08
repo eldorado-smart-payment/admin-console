@@ -107,9 +107,8 @@ export default function Tier2UpgradePage() {
       setResult({ ok: true, msg: "Tier 2 upgrade submitted successfully." });
     } catch (err: unknown) {
       setResult({ ok: false, msg: err instanceof Error ? err.message : "Submission failed" });
-    } finally {
-      setSubmitting(false);
     }
+    setSubmitting(false);
   }
 
   function input(field: string, placeholder: string) {

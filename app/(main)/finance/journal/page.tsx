@@ -31,7 +31,7 @@ export default function JournalPage() {
     max_amount: "",
   });
   const query = { ...filters, page, page_size: 25 };
-  const { data, loading, error } = useApi(() => listJournal(query), JSON.stringify(query));
+  const { data, loading, error } = useApi(() => listJournal(query), `journal-list:${JSON.stringify(query)}`);
 
   return (
     <>

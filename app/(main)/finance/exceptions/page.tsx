@@ -47,7 +47,7 @@ export default function ExceptionsPage() {
   });
   const [openId, setOpenId] = useState<number | null>(null);
   const query = { ...filters, page, page_size: 25 };
-  const { data, loading, error, reload } = useApi(() => listExceptions(query), JSON.stringify(query));
+  const { data, loading, error, reload } = useApi(() => listExceptions(query), `exceptions:${JSON.stringify(query)}`);
   const [now] = useState(() => Date.now());
 
   return (

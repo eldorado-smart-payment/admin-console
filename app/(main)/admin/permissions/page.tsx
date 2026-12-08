@@ -15,7 +15,7 @@ const columns: Column<Permission>[] = [
 export default function PermissionCataloguePage() {
   const { filters, set, reset, page, setPage } = useFilters({ app_label: "", search: "" });
   const query = { ...filters, page, page_size: 50 };
-  const { data, loading, error } = useApi(() => listPermissions(query), JSON.stringify(query));
+  const { data, loading, error } = useApi(() => listPermissions(query), `permission-list:${JSON.stringify(query)}`);
 
   return (
     <>

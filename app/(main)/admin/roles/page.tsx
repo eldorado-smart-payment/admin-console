@@ -38,7 +38,7 @@ export default function RolesPage() {
   const [creating, setCreating] = useState(false);
 
   const query = { ...filters, page, page_size: 20 };
-  const { data, loading, error } = useApi(() => listRoles(query), JSON.stringify(query));
+  const { data, loading, error } = useApi(() => listRoles(query), `role-list:${JSON.stringify(query)}`);
 
   return (
     <>

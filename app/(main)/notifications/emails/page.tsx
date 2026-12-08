@@ -74,7 +74,7 @@ export default function EmailHubPage() {
   const summary = useApi(() => getBroadcastSummary(Number(days)), `broadcast-summary:${days}`);
   const { filters, set, reset, page, setPage } = useFilters({ status: "", search: "" });
   const query = { ...filters, page, page_size: 20 };
-  const { data, loading, error } = useApi(() => listBroadcasts(query), JSON.stringify(query));
+  const { data, loading, error } = useApi(() => listBroadcasts(query), `broadcasts:${JSON.stringify(query)}`);
 
   const s = summary.data;
   const sources = s ? Object.entries(s.audience.unsubscribed_by_source).filter(([, n]) => n > 0) : [];

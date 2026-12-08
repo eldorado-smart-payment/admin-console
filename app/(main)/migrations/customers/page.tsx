@@ -41,9 +41,8 @@ function CustomersList() {
       await downloadMigrationCustomersCsv(filters);
     } catch (err) {
       setCsvError(errorMessage(err, "Download failed"));
-    } finally {
-      setCsvBusy(false);
     }
+    setCsvBusy(false);
   };
 
   return (

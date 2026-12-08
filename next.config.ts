@@ -1,6 +1,13 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Memoizes components and hooks at build time, so a state change re-renders only what depends on it.
+  reactCompiler: true,
+  images: {
+    // The logo lives on S3 as a 58 KB PNG with no cache headers; let next/image resize and cache it.
+    remotePatterns: [new URL("https://eldorado-s3.s3.eu-north-1.amazonaws.com/**")],
+    minimumCacheTTL: 60 * 60 * 24 * 30,
+  },
   async redirects() {
     return [
       // Invitation emails link to /staff/set-password (FRONTEND_URL + "staff/set-password").

@@ -166,9 +166,8 @@ export function TestEmailModal({ id, send, beforeSend, onClose, note }: {
       // 400: errors.test_emails lists the addresses the server rejected.
       const bad = err instanceof ApiError ? (err.body?.errors as { test_emails?: unknown } | undefined)?.test_emails : null;
       if (Array.isArray(bad) && bad.length) setError(`Not accepted: ${bad.join(", ")}`);
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
 
   return (

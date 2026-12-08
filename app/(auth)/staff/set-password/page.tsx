@@ -65,9 +65,8 @@ function SetPasswordForm() {
       } else {
         setError(errorMessage(err, "Could not set your password"));
       }
-    } finally {
-      setSubmitting(false);
     }
+    setSubmitting(false);
   };
 
   return (

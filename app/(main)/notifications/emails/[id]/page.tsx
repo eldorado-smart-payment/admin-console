@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { PreviewPane, ProgressBar, SendBroadcastModal, TestEmailModal, TimelineChart, formatDuration } from "@/components/email/parts";
 import { Icon } from "@/components/ui/Icon";
 import {
@@ -15,7 +15,7 @@ import {
   getBroadcastSummary, getBroadcastTimeline, listBroadcastRecipients, previewBroadcast, retryFailedBroadcast,
   type BroadcastRecipient, type BroadcastStats,
 } from "@/lib/staffApi";
-import { useApi, useFilters } from "@/lib/useApi";
+import { useApi, useFilters, usePoll } from "@/lib/useApi";
 
 const POLL_MS = 5000;
 
@@ -42,11 +42,7 @@ export default function BroadcastPage() {
   // Poll while the broadcast is going out.
   const { reload: reloadStats } = stats;
   const { reload: reloadBroadcast } = broadcast;
-  useEffect(() => {
-    if (!sending) return;
-    const t = setInterval(reloadStats, POLL_MS);
-    return () => clearInterval(t);
-  }, [sending, reloadStats]);
+  usePoll(reloadStats, sending, POLL_MS);
   // Refresh the header once it stops sending.
   const [lastStatus, setLastStatus] = useState(status);
   if (status !== lastStatus) {
@@ -66,9 +62,8 @@ export default function BroadcastPage() {
       reloadStats();
     } catch (err) {
       setNotice({ tone: "error", text: errorMessage(err) });
-    } finally {
-      setBusy(null);
     }
+    setBusy(null);
   };
 
   const openSend = async () => {
@@ -78,9 +73,8 @@ export default function BroadcastPage() {
       setSendDialog({ warnings: pv.warnings, audience: summary?.audience.subscribed ?? null });
     } catch (err) {
       setNotice({ tone: "error", text: errorMessage(err) });
-    } finally {
-      setBusy(null);
     }
+    setBusy(null);
   };
 
   const failed = stats.data?.recipients.failed ?? b.failed_count;

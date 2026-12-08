@@ -56,7 +56,7 @@ export default function AuditLogPage() {
     date_to: "",
   });
   const query = { ...filters, page, page_size: 25 };
-  const { data, loading, error } = useApi(() => listLogs(query), JSON.stringify(query));
+  const { data, loading, error } = useApi(() => listLogs(query), `logs:${JSON.stringify(query)}`);
   const actions = useApi(listLogActions, "log-actions");
 
   return (

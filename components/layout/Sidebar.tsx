@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { NAV_ITEMS, BOTTOM_NAV_ITEMS } from "@/lib/constants";
 import { Icon } from "@/components/ui/Icon";
 import { useAuth } from "@/components/AuthContext";
+import { Logo } from "@/components/ui/Logo";
 
 type SidebarProps = {
   /** Drawer state below `lg`. */
@@ -34,11 +35,7 @@ export function Sidebar({ mobileOpen, collapsed, onClose }: SidebarProps) {
       >
         <div className="p-6 flex items-start justify-between gap-2">
           <div className="flex items-center gap-3">
-            <img
-              src="https://eldorado-s3.s3.eu-north-1.amazonaws.com/LOGO-png.png"
-              alt="Logo"
-              className="h-8 w-auto"
-            />
+            <Logo size={32} alt="Logo" />
             <div>
               <h1 className="text-headline-md font-bold text-white">ES Payment</h1>
               <p className="text-[10px] uppercase tracking-widest text-white/60 font-bold">

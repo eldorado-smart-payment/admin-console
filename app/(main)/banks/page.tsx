@@ -62,9 +62,8 @@ export default function BanksPage() {
       } else {
         setNotice({ tone: "error", text: errorMessage(err) });
       }
-    } finally {
-      setRefreshing(false);
     }
+    setRefreshing(false);
   };
 
   return (

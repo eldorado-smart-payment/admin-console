@@ -97,9 +97,8 @@ function MigratedList() {
       await downloadMigratedCsv(filters);
     } catch (err) {
       setCsvError(errorMessage(err, "Download failed"));
-    } finally {
-      setCsvBusy(false);
     }
+    setCsvBusy(false);
   };
 
   return (

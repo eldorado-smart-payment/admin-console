@@ -457,9 +457,8 @@ export default function KycSubmissionDetailPage() {
       );
     } catch (e: any) {
       alert(e.message || "Upgrade failed");
-    } finally {
-      setUpgrading(false);
     }
+    setUpgrading(false);
   }
 
   async function handleSubmitToNinepsb(endpoint: "tier-two" | "tier-three") {
@@ -484,9 +483,8 @@ export default function KycSubmissionDetailPage() {
       );
     } catch (e: any) {
       alert(e.message || "Upgrade submission failed");
-    } finally {
-      setNinepsbAction(null);
     }
+    setNinepsbAction(null);
   }
 
   async function handleSendEmail() {
@@ -500,9 +498,8 @@ export default function KycSubmissionDetailPage() {
       setEmailBody("");
     } catch (e: any) {
       alert(e.message || "Failed to send email");
-    } finally {
-      setSendingEmail(false);
     }
+    setSendingEmail(false);
   }
 
   async function handleViewProofOfAddress() {
@@ -519,9 +516,8 @@ export default function KycSubmissionDetailPage() {
       }
     } catch (e: any) {
       alert(e.message || "Failed to fetch proof of address");
-    } finally {
-      setLoadingProof(false);
     }
+    setLoadingProof(false);
   }
 
   function handleCertificateFileChange(file: File | null) {
@@ -540,9 +536,8 @@ export default function KycSubmissionDetailPage() {
       setShowCertificateModal(false);
     } catch (e: any) {
       alert(e.message || "Failed to upload address certificate");
-    } finally {
-      setUploadingCertificate(false);
     }
+    setUploadingCertificate(false);
   }
 
   if (loading) {
@@ -1178,9 +1173,8 @@ export default function KycSubmissionDetailPage() {
                         setMetaStatusValue("");
                       } catch {
                         // Error handled silently; could surface later
-                      } finally {
-                        setUpdatingMetaStatus(false);
                       }
+                      setUpdatingMetaStatus(false);
                     }}
                   >
                     {updatingMetaStatus ? "..." : "Update"}

@@ -182,9 +182,8 @@ function NinePsb() {
       setBalance(await getNinePsbBalance());
     } catch (err) {
       setError(errorMessage(err));
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
   return (
     <>

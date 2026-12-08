@@ -35,7 +35,7 @@ export default function FeeSchedulesPage() {
   const [editing, setEditing] = useState<FeeSchedule | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
   const query = { ...filters, page, page_size: 25 };
-  const { data, loading, error, reload } = useApi(() => listFeeSchedules(query), JSON.stringify(query));
+  const { data, loading, error, reload } = useApi(() => listFeeSchedules(query), `fee-schedules:${JSON.stringify(query)}`);
 
   const columns: Column<FeeSchedule>[] = [
     { key: "provider", header: "Provider", className: "font-bold text-primary" },

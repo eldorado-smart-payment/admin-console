@@ -42,9 +42,8 @@ export default function RoleDetailPage() {
       setNotice({ tone: "success", text: res.message || "Saved" });
     } catch (err) {
       setNotice({ tone: "error", text: errorMessage(err) });
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
 
   if (loading && !role) return <Loading label="Loading role..." />;

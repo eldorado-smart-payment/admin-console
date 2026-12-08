@@ -74,7 +74,7 @@ export default function BillAuditTransactionsPage() {
     max_amount: "",
   });
   const query = { ...filters, page, page_size: 25 };
-  const { data, loading, error } = useApi(() => listBillAuditTransactions(query), JSON.stringify(query));
+  const { data, loading, error } = useApi(() => listBillAuditTransactions(query), `bill-audit-txns:${JSON.stringify(query)}`);
 
   return (
     <>

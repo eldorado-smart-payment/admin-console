@@ -161,9 +161,8 @@ function DryRunDialog({ customer, onClose }: { customer: MigrationCustomerDetail
       setResult(await dryRunMigration(customer.user_id));
     } catch (err) {
       setError(errorMessage(err));
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
   const yes = (v: boolean) => <Tag tone={v ? "green" : "grey"}>{v ? "Yes" : "No"}</Tag>;
   return (
@@ -235,9 +234,8 @@ function MigrateDialog({ customer, onClose, onDone, onError }: {
       onDone(res, stopAfter || undefined);
     } catch (err) {
       onError(err);
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
 
   return (
@@ -298,9 +296,8 @@ function ResolveDialog({ action, onClose, run, onDone, onError }: {
       onDone(await run(note.trim()));
     } catch (err) {
       onError(err);
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
   return (
     <Modal
@@ -344,9 +341,8 @@ function SimpleConfirm<T>({ title, body, confirmLabel, onClose, run, onDone, onE
       onDone(await run());
     } catch (err) {
       onError(err);
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
   return (
     <Modal
@@ -379,9 +375,8 @@ function RollbackDialog({ customer, onClose, onDone, onError }: {
       onDone(await rollbackMigration(customer.user_id, note.trim()));
     } catch (err) {
       onError(err);
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
   return (
     <Modal

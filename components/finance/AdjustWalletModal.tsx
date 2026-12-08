@@ -80,9 +80,8 @@ export function AdjustWalletModal({ onClose, onDone, initialAccount = "" }: {
         setLocked(true);
         setOutcome({ kind: "uncertain", message: errorMessage(err, "No response from the server") });
       }
-    } finally {
-      setSending(false);
     }
+    setSending(false);
   };
 
   const verb = type === "credit" ? "Credit" : "Debit";

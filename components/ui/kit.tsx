@@ -505,9 +505,8 @@ export function ExportButtons({ onExport }: { onExport: (format: ExportFormat) =
       await onExport(format);
     } catch (err) {
       setError(errorMessage(err, "Export failed"));
-    } finally {
-      setBusy(null);
     }
+    setBusy(null);
   };
   return (
     <div className="flex flex-wrap items-center gap-2">

@@ -25,9 +25,9 @@ type TopBarProps = {
 };
 
 export function TopBar({ title, showBack, user, mobileOpen, collapsed, onToggleMobile, onToggleCollapsed }: TopBarProps) {
-  const initials = user
-    ? `${user.first_name?.charAt(0) ?? ""}${user.last_name?.charAt(0) ?? ""}`.toUpperCase() || "?"
-    : "?";
+  const first = user?.first_name ?? "";
+  const last = user?.last_name ?? "";
+  const initials = (first.charAt(0) + last.charAt(0)).toUpperCase() || "?";
 
   return (
     <header

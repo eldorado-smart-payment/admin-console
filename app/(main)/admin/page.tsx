@@ -51,7 +51,7 @@ export default function AdminUsersPage() {
     invitation_pending: "",
   });
   const query = { ...filters, page, page_size: 20 };
-  const { data, loading, error } = useApi(() => listAdminUsers(query), JSON.stringify(query));
+  const { data, loading, error } = useApi(() => listAdminUsers(query), `admin-users:${JSON.stringify(query)}`);
   const roles = useApi(() => listRoles({ page_size: 100 }), "roles:all");
 
   return (

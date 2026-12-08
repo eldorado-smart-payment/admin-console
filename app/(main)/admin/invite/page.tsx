@@ -71,9 +71,8 @@ export default function InviteAdminPage() {
     } catch (err) {
       setError(errorMessage(err, "Invitation failed"));
       window.scrollTo({ top: 0, behavior: "smooth" });
-    } finally {
-      setSubmitting(false);
     }
+    setSubmitting(false);
   };
 
   const header = (

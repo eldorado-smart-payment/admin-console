@@ -12,13 +12,14 @@ import { Suspense, useEffect, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { formatDateTime } from "@/lib/format";
 import { UnsubscribeError, getSubscription, resubscribe, unsubscribe, type Subscription } from "@/lib/unsubscribeApi";
+import { Logo } from "@/components/ui/Logo";
 
 export default function UnsubscribePage() {
   return (
     <div className="min-h-dvh flex items-center justify-center bg-background px-4 py-10">
       <main className="w-full max-w-md">
         <div className="flex items-center justify-center gap-2 mb-6">
-          <img src="https://eldorado-s3.s3.eu-north-1.amazonaws.com/LOGO-png.png" alt="" className="h-9 w-auto" />
+          <Logo size={36} alt="" />
           <span className="text-headline-md font-bold text-primary">ES Payment</span>
         </div>
         <div className="bg-white rounded-xl border border-outline-variant shadow-sm p-6 sm:p-8">
@@ -70,9 +71,8 @@ function Unsubscribe() {
     } catch (err) {
       const e = err as UnsubscribeError;
       setState(e.status === 404 ? { kind: "invalid", message: e.message } : { kind: "error", message: e.message, sub: current });
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
 
   if (state.kind === "loading") return <Status icon="hourglass_empty" title="Loading…" />;

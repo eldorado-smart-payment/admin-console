@@ -45,9 +45,8 @@ export function CustomerTierPanel({ userId }: { userId: number | string }) {
       setData(res.data);
     } catch (err) {
       setActionError(errorMessage(err));
-    } finally {
-      setRefreshing(false);
     }
+    setRefreshing(false);
   };
 
   const canDowngrade = data ? TIERS.indexOf(data.tier as (typeof TIERS)[number]) > 0 : false;

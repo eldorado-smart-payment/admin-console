@@ -44,9 +44,8 @@ export default function DisputeDetailPage() {
       setD(res.data || res);
     } catch (err) {
       setCloseError(err instanceof Error ? err.message : "Failed to close dispute");
-    } finally {
-      setClosing(false);
     }
+    setClosing(false);
   }, [disputeId, closing]);
 
   if (loading) {

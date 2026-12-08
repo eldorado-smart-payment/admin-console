@@ -22,9 +22,8 @@ export default function BillAuditOverviewPage() {
       setNotice({ tone: "success", text: `Biller catalogue refresh queued (task ${res.data.task_id}).` });
     } catch (err) {
       setNotice({ tone: "error", text: errorMessage(err) });
-    } finally {
-      setRefreshing(false);
     }
+    setRefreshing(false);
   };
 
   return (

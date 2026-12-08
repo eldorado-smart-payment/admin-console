@@ -16,7 +16,7 @@ const SOURCE_TONE = { database: "blue", environment: "grey", default: "grey" } a
 
 export default function ConfigurationPage() {
   const { filters, set, reset } = useFilters({ category: "", search: "" });
-  const { data, setData, loading, error } = useApi(() => listConfig(filters), JSON.stringify(filters));
+  const { data, setData, loading, error } = useApi(() => listConfig(filters), `config:${JSON.stringify(filters)}`);
   // Keep the full category list for the dropdown even while a category filter is applied.
   const all = useApi(() => listConfig(), "config:categories");
   const [editing, setEditing] = useState<ConfigSetting | null>(null);
@@ -44,9 +44,8 @@ export default function ConfigurationPage() {
       });
     } catch (err) {
       setNotice({ tone: "error", text: errorMessage(err) });
-    } finally {
-      setBusyKey(null);
     }
+    setBusyKey(null);
   };
 
   const columns: Column<ConfigSetting>[] = [

@@ -26,9 +26,8 @@ export default function WalletAdjustmentDetailPage() {
       setNotice({ tone: res.data.status === "failed" ? "error" : "success", text: `9PSB status: ${res.data.status}` });
     } catch (err) {
       setNotice({ tone: "error", text: errorMessage(err) });
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
 
   if (loading && !a) return <Loading label="Loading adjustment..." />;

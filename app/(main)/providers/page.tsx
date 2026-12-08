@@ -40,7 +40,7 @@ export default function ProvidersPage() {
   // A refresh is a fresh request with refresh=true; the tick makes the key unique.
   const { data, loading, error } = useApi(
     () => listProviders({ ...filters, refresh: refreshTick > 0 }),
-    `${JSON.stringify(filters)}:${refreshTick}`,
+    `providers:${JSON.stringify(filters)}:${refreshTick}`,
   );
 
   const grouped = (data?.categories ?? [])

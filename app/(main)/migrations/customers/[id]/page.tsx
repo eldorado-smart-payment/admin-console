@@ -162,9 +162,8 @@ function Balances({ wallet, ledger, moved, ledgerNow, userId, hasLegacy }: {
       setLive(await checkMigrationWallet(userId));
     } catch (err) {
       setError(errorMessage(err));
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
   const diff = wallet !== null && ledger !== null ? (toNumber(wallet) ?? 0) - (toNumber(ledger) ?? 0) : null;
   const liveWallet = toNumber(live?.wallet_balance);

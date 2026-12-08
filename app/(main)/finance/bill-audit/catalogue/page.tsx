@@ -32,7 +32,7 @@ const columns: Column<BillerCatalogueEntry>[] = [
 export default function BillerCataloguePage() {
   const { filters, set, reset, page, setPage } = useFilters({ provider: "", biller_type: "", search: "" });
   const query = { ...filters, page, page_size: 50 };
-  const { data, loading, error } = useApi(() => listBillerCatalogue(query), JSON.stringify(query));
+  const { data, loading, error } = useApi(() => listBillerCatalogue(query), `bill-catalogue:${JSON.stringify(query)}`);
   const types = useBillerTypeOptions();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
@@ -46,9 +46,8 @@ export default function BillerCataloguePage() {
       setNotice({ tone: "success", text: `Biller catalogue refresh queued (task ${res.data.task_id}). Reload this page in a few minutes.` });
     } catch (err) {
       setNotice({ tone: "error", text: errorMessage(err) });
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
 
   return (

@@ -46,9 +46,8 @@ export default function Tier3UpgradePage() {
       setResult({ ok: true, msg: "Tier 3 upgrade submitted successfully." });
     } catch (err: unknown) {
       setResult({ ok: false, msg: err instanceof Error ? err.message : "Submission failed" });
-    } finally {
-      setSubmitting(false);
     }
+    setSubmitting(false);
   }
 
   if (loading) {

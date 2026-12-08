@@ -48,7 +48,7 @@ export default function WalletAdjustmentsPage() {
   });
   const [adjusting, setAdjusting] = useState(false);
   const query = { ...filters, page, page_size: 25 };
-  const { data, loading, error, reload } = useApi(() => listWalletAdjustments(query), JSON.stringify(query));
+  const { data, loading, error, reload } = useApi(() => listWalletAdjustments(query), `adjustments:${JSON.stringify(query)}`);
 
   return (
     <>

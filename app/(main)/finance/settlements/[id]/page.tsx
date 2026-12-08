@@ -19,7 +19,7 @@ export default function SettlementDetailPage() {
   const [matchStatus, setMatchStatus] = useState("");
   const [page, setPage] = useState(1);
   const query = { match_status: matchStatus, page, page_size: 50 };
-  const { data, loading, error, reload } = useApi(() => getSettlement(id, query), `${id}:${JSON.stringify(query)}`);
+  const { data, loading, error, reload } = useApi(() => getSettlement(id, query), `settlement:${id}:${JSON.stringify(query)}`);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
 
@@ -33,9 +33,8 @@ export default function SettlementDetailPage() {
       reload();
     } catch (err) {
       setNotice({ tone: "error", text: errorMessage(err) });
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
 
   if (loading && !data) return <Loading label="Loading settlement batch..." />;

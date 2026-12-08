@@ -2,7 +2,7 @@
 
 /** Shared pieces for the account migration pages (account_migration_api_contract.md). */
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { Alert, Modal, Tag, btnDanger, btnPrimary, btnSecondary, inputCls, type Column } from "@/components/ui/kit";
 import { ApiError } from "@/lib/api";
@@ -187,14 +187,8 @@ export function StepTracker({ migration }: { migration: Migration | null }) {
   );
 }
 
-/** Re-run `reload` every `ms` while `active`, so a running batch's progress stays fresh. */
-export function usePoll(reload: () => void, active: boolean, ms = 15000) {
-  useEffect(() => {
-    if (!active) return;
-    const t = setInterval(reload, ms);
-    return () => clearInterval(t);
-  }, [reload, active, ms]);
-}
+/** Re-run `reload` while `active`, so a running batch's progress stays fresh (paused in background tabs). */
+export { usePoll } from "@/lib/useApi";
 
 const RUN_TONE: Record<string, "green" | "amber" | "grey" | "blue"> = { running: "blue", paused: "amber", completed: "green", cancelled: "grey" };
 export function RunStatusTag({ status }: { status: string }) {
@@ -250,9 +244,8 @@ export function RunControls({ run, onChanged, onRetried }: { run: MigrationRun; 
       else onChanged(res.data);
     } catch (err) {
       setError(err instanceof ApiError && err.status === 409 ? `${errorMessage(err)} (the run may have changed; refresh)` : errorMessage(err));
-    } finally {
-      setBusy(null);
     }
+    setBusy(null);
   };
   const open = run.status === "running" || run.status === "paused";
   return (

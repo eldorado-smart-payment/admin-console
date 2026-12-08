@@ -151,9 +151,8 @@ function Editor({ initial }: { initial: Broadcast }) {
       setPreview(res.data);
     } catch (err) {
       setNotice({ tone: "error", text: errorMessage(err, "Could not build the preview") });
-    } finally {
-      setPreviewing(false);
     }
+    setPreviewing(false);
   };
 
   const flush = async () => {

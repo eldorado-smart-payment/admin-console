@@ -18,7 +18,7 @@ const HEADLINE = ["count", "total_spent", "revenue", "gross_profit", "cashback_c
 
 export default function BillsReportPage() {
   const { filters, set, reset } = useFilters({ ...monthToDate(), provider: "", category: "", group_by: "category" });
-  const { data, loading, error } = useApi(() => getBillsReport(filters), JSON.stringify(filters));
+  const { data, loading, error } = useApi(() => getBillsReport(filters), `bills-report:${JSON.stringify(filters)}`);
 
   return (
     <>

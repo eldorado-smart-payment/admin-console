@@ -20,12 +20,12 @@ export default function InterswitchPage() {
   const [range, setRange] = useState({ from: "", to: "" });
   const [byDay, setByDay] = useState(false);
   const summaryQuery = { ...range, group_by: byDay ? "day" : "" };
-  const summary = useApi(() => getInterswitchSummary(summaryQuery), JSON.stringify(summaryQuery));
+  const summary = useApi(() => getInterswitchSummary(summaryQuery), `isw-summary:${JSON.stringify(summaryQuery)}`);
 
   const { filters, set, reset, page, setPage } = useFilters({ status: "", settlement_status: "", reference: "" });
   const txnFilters = { ...range, ...filters };
   const txnQuery = { ...txnFilters, page, page_size: 25 };
-  const txns = useApi(() => listInterswitchTransactions(txnQuery), JSON.stringify(txnQuery));
+  const txns = useApi(() => listInterswitchTransactions(txnQuery), `isw-txns:${JSON.stringify(txnQuery)}`);
 
   return (
     <>

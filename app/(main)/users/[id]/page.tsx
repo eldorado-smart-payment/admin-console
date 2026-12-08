@@ -171,9 +171,8 @@ export default function UserDetailPage() {
       setTimeout(() => setShowRestrictionModal(false), 1500);
     } catch (err: unknown) {
       setRestrictionResult({ ok: false, msg: err instanceof Error ? err.message : "Failed to update restriction" });
-    } finally {
-      setSubmittingRestriction(false);
     }
+    setSubmittingRestriction(false);
   }
 
   async function handleSendEmail(e: React.FormEvent) {
@@ -187,9 +186,8 @@ export default function UserDetailPage() {
       setTimeout(() => setShowEmailModal(false), 1500);
     } catch (err: unknown) {
       setEmailResult({ ok: false, msg: err instanceof Error ? err.message : "Failed to send email" });
-    } finally {
-      setSendingEmail(false);
     }
+    setSendingEmail(false);
   }
 
   async function handleCheckWalletFromBank() {
@@ -224,9 +222,8 @@ export default function UserDetailPage() {
       setReconcileResult({ ok: true, msg: res.message || "Balance reconciled successfully." });
     } catch (err: unknown) {
       setReconcileResult({ ok: false, msg: err instanceof Error ? err.message : "Failed to reconcile balance" });
-    } finally {
-      setReconciling(false);
     }
+    setReconciling(false);
   }
 
   function openStatementModal() {
@@ -261,9 +258,8 @@ export default function UserDetailPage() {
       setTimeout(() => setShowStatementModal(false), 1500);
     } catch (err: unknown) {
       setStatementResult({ ok: false, msg: err instanceof Error ? err.message : "Failed to download statement" });
-    } finally {
-      setDownloadingStatement(false);
     }
+    setDownloadingStatement(false);
   }
 
   if (loading) {

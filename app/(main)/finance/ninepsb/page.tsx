@@ -24,7 +24,7 @@ export default function NinePsbPage() {
   const customInvalid = kind === "custom" && !/^\d{6,20}$/.test(custom.trim());
 
   const balance = useApi(() => getNinePsbBalance(applied!.account), applied ? `bal:${applied.account}` : null);
-  const statement = useApi(() => getNinePsbStatement(applied!), applied ? JSON.stringify(applied) : null);
+  const statement = useApi(() => getNinePsbStatement(applied!), applied ? `ninepsb-statement:${JSON.stringify(applied)}` : null);
 
   const load = (e: React.FormEvent) => {
     e.preventDefault();

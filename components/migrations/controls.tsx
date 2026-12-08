@@ -39,9 +39,8 @@ export function SwitchesPanel({ settings, onChange }: { settings: MigrationSetti
       setPending(null);
     } catch (err) {
       setError(errorMessage(err));
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
 
   return (
@@ -137,9 +136,8 @@ export function UpgradeNoticesPanel({ v1Count }: { v1Count: number | null }) {
       setPreview(res.data.customers);
     } catch (err) {
       setResult({ tone: "error", text: errorMessage(err) });
-    } finally {
-      setBusy(null);
     }
+    setBusy(null);
   };
   const send = async () => {
     setBusy("send");
@@ -151,9 +149,8 @@ export function UpgradeNoticesPanel({ v1Count }: { v1Count: number | null }) {
     } catch (err) {
       setConfirm(false);
       setResult({ tone: "error", text: errorMessage(err) });
-    } finally {
-      setBusy(null);
     }
+    setBusy(null);
   };
 
   return (

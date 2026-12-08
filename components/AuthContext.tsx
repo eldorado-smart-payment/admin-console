@@ -3,6 +3,7 @@
 import { createContext, useContext, useState, useEffect, ReactNode, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { loginAPI, verifyOTPAPI, resendOTPAPI, logoutAPI } from "@/lib/api";
+import { clearApiCache } from "@/lib/useApi";
 
 type User = {
   first_name: string;
@@ -44,6 +45,7 @@ function removeCookie(name: string) {
 }
 
 function clearSession() {
+  clearApiCache();
   localStorage.removeItem("access_token");
   localStorage.removeItem("refresh_token");
   localStorage.removeItem("user");
@@ -153,9 +155,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       router.push("/otp");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Login failed");
-    } finally {
-      setIsLoading(false);
     }
+    setIsLoading(false);
   }, [router]);
 
   const verifyOTP = useCallback(async (otp: string) => {
@@ -185,9 +186,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       router.push("/dashboard");
     } catch (err) {
       setError(err instanceof Error ? err.message : "OTP verification failed");
-    } finally {
-      setIsLoading(false);
     }
+    setIsLoading(false);
   }, [router]);
 
   const resendOTP = useCallback(async () => {

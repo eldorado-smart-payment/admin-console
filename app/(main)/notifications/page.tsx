@@ -23,9 +23,8 @@ export default function NotificationsPage() {
       setPushMessage("");
     } catch (err: unknown) {
       setPushResult({ ok: false, msg: err instanceof Error ? err.message : "Failed to send notification" });
-    } finally {
-      setSendingPush(false);
     }
+    setSendingPush(false);
   }
 
   return (

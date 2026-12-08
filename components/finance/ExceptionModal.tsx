@@ -49,9 +49,8 @@ export function ExceptionModal({
       onResolved?.(res.data);
     } catch (err) {
       setSaveError(errorMessage(err));
-    } finally {
-      setSaving(false);
     }
+    setSaving(false);
   };
 
   const open = x?.status === "open";
