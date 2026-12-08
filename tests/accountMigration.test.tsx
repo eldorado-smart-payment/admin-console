@@ -5,7 +5,7 @@ import { parseUserIds } from "@/components/migrations/NewRun";
 import { StepTracker, migrationFromError, needsSweep } from "@/components/migrations/parts";
 import { ApiError } from "@/lib/api";
 import {
-  dryRunMigration, getMigrationSummary, listMigrationCustomers, migrationRunAction, previewMigrationRun, resolveMigration,
+  downloadMigratedCsv, dryRunMigration, getMigrationSummary, listMigratedCustomers, listMigrationCustomers, migrationRunAction, previewMigrationRun, resolveMigration,
   rollbackMigration, runMigration, startMigrationRun, updateMigrationSettings, type Migration, type MigrationCustomerDetail,
 } from "@/lib/staffApi";
 
@@ -82,6 +82,21 @@ describe("account migration endpoints", () => {
   });
 });
 
+describe("migrated customers (GET /migrated/)", () => {
+  it("lists with how, search and dates", async () => {
+    await listMigratedCustomers({ how: "old_endpoint", search: "1100005012", from: "2026-12-01", to: "2026-12-07", page: 1 });
+    expect(url(0)).toMatch(/\/staff\/account-migrations\/migrated\/\?how=old_endpoint&search=1100005012&from=2026-12-01&to=2026-12-07&page=1$/);
+  });
+
+  it("downloads the CSV with format=csv and without paging", async () => {
+    fetchMock.mockResolvedValue(new Response("a,b\n", { status: 200, headers: { "Content-Type": "text/csv" } }));
+    URL.createObjectURL = vi.fn(() => "blob:x");
+    URL.revokeObjectURL = vi.fn();
+    await downloadMigratedCsv({ how: "migration", page: 3, page_size: 25 });
+    expect(url(0)).toMatch(/\/staff\/account-migrations\/migrated\/\?how=migration&format=csv$/);
+  });
+});
+
 describe("helpers", () => {
   it("parseUserIds splits on commas/spaces, de-duplicates and reports junk", () => {
     expect(parseUserIds("12, 15 40\n12")).toEqual({ ids: [12, 15, 40], invalid: [] });
@@ -128,6 +143,22 @@ describe("MigrationActions", () => {
     await waitFor(() => expect(onUpdated).toHaveBeenCalled());
     expect(body(0)).toEqual({ confirm: "1100005012" });
     expect(onOutcome.mock.calls[0][0].tone).toBe("success");
+  });
+
+  it("can't sweep a customer who only ever had a virtual account", () => {
+    render(
+      <MigrationActions
+        customer={customer({ migrated: true, migration: null, legacy_account_number: null, outbound_locked: false })}
+        onUpdated={() => {}}
+        onOutcome={() => {}}
+      />,
+    );
+    expect((screen.getByText("Sweep old wallet").closest("button") as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("can sweep an old-endpoint customer whose wallet wasn't emptied", () => {
+    render(<MigrationActions customer={customer({ migrated: true, migration: null, legacy_account_number: "1100005012" })} onUpdated={() => {}} onOutcome={() => {}} />);
+    expect((screen.getByText("Sweep old wallet").closest("button") as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("a 422 shows why it stopped and passes back the migration", async () => {

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState, useEffect, useCallback } from "react";
 import { fetchTransactionDetail, type TransactionEntry } from "@/lib/api";
@@ -267,6 +268,12 @@ export default function TransactionDetailPage() {
               <p className="font-label-md text-on-surface-variant opacity-60 uppercase mb-1">Fee</p>
               <p className="text-on-surface font-semibold">{formatCurrency(tx.fee)}</p>
             </div>
+            {tx.stamp_duty !== undefined && tx.stamp_duty !== null && (
+              <div>
+                <p className="font-label-md text-on-surface-variant opacity-60 uppercase mb-1">Stamp Duty</p>
+                <p className="text-on-surface font-semibold">{formatCurrency(tx.stamp_duty)}</p>
+              </div>
+            )}
             <div>
               <p className="font-label-md text-on-surface-variant opacity-60 uppercase mb-1">Total Amount</p>
               <p className="text-on-surface font-semibold">{formatCurrency(tx.total_amount)}</p>
@@ -275,6 +282,37 @@ export default function TransactionDetailPage() {
               <p className="font-label-md text-on-surface-variant opacity-60 uppercase mb-1">Transaction Type</p>
               <p className="text-on-surface font-semibold capitalize">{tx.transaction_type}</p>
             </div>
+            {tx.parent_transaction_id && (
+              <div className="col-span-2">
+                <p className="font-label-md text-on-surface-variant opacity-60 uppercase mb-1">
+                  {tx.charge_type ? `${tx.charge_type.replace(/_/g, " ")} for transfer` : "Charge for transfer"}
+                </p>
+                <Link href={`/transactions/${tx.parent_transaction_id}`} className="font-mono text-[13px] font-bold text-secondary hover:underline">
+                  {tx.parent_transaction_id}
+                </Link>
+                {tx.transfer_amount != null && (
+                  <p className="text-[12px] text-on-surface-variant">
+                    Transfer {formatCurrency(tx.transfer_amount)}{tx.transfer_total_amount != null ? ` · debited ${formatCurrency(tx.transfer_total_amount)} in total` : ""}
+                  </p>
+                )}
+              </div>
+            )}
+            {tx.charges && tx.charges.length > 0 && (
+              <div className="col-span-2">
+                <p className="font-label-md text-on-surface-variant opacity-60 uppercase mb-1">Charges</p>
+                <ul className="space-y-1">
+                  {tx.charges.map((c) => (
+                    <li key={c.transaction_id} className="flex flex-wrap items-center gap-2 text-[13px]">
+                      <span className="capitalize font-semibold">{c.charge_type.replace(/_/g, " ")}</span>
+                      <span className="font-semibold">{formatCurrency(c.amount)}</span>
+                      <Link href={`/transactions/${c.transaction_id}`} className="font-mono text-[12px] text-secondary hover:underline">{c.transaction_id}</Link>
+                      <StatusBadge status={c.status as "completed" | "reversed" | "pending" | "failed" | "processing"} />
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-[11px] text-on-surface-variant mt-1">Already part of the total above; a failed or reversed transfer refunds it.</p>
+              </div>
+            )}
             <div className="col-span-2">
               <p className="font-label-md text-on-surface-variant opacity-60 uppercase mb-1">Narration</p>
               <p className="text-on-surface font-semibold">{tx.narration || "No narration"}</p>

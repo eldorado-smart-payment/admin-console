@@ -298,11 +298,22 @@ export async function uploadAddressCertificate(id: string | number, file: File |
   return json;
 }
 
+/** A charge recorded against a transfer, e.g. its ₦50 stamp duty (an STD… record). */
+export type TransactionCharge = { transaction_id: string; charge_type: string; amount: number; status: string };
+
 export type TransactionEntry = {
   transaction_id: string;
   amount: number;
   fee: number;
   total_amount: number;
+  /** Stamp duty on the transfer (₦50 from ₦10,000), part of `total_amount`. */
+  stamp_duty?: number | null;
+  charges?: TransactionCharge[] | null;
+  /** On a charge record: the transfer it belongs to. */
+  parent_transaction_id?: string | null;
+  charge_type?: string | null;
+  transfer_amount?: number | null;
+  transfer_total_amount?: number | null;
   sender: {
     id?: number;
     name: string;

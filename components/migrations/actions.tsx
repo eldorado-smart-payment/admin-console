@@ -36,7 +36,8 @@ export function MigrationActions({ customer, onUpdated, onOutcome }: Props) {
   const canMarkCompleted = status === "needs_review" || status === "failed";
   // Release only while the account number hasn't changed yet.
   const canRelease = (status === "in_progress" || status === "needs_review" || status === "failed") && !customer.migrated;
-  const canSweep = needsSweep(customer);
+  // Nothing to sweep for customers who only ever had a virtual account.
+  const canSweep = needsSweep(customer) && customer.legacy_account_number !== null;
   const canRollback = status === "completed";
 
   const close = () => setDialog(null);

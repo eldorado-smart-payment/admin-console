@@ -1254,6 +1254,8 @@ export type BulkRun = {
   completed_at: string | null;
   status: (typeof BULK_RUN_STATUSES)[number];
   trigger: (typeof BULK_TRIGGERS)[number];
+  /** The scheduled payment that made this run; null for manual runs. */
+  schedule?: number | null;
   scheduled_for: string | null;
   failure_reason: string;
   user_id: number;
@@ -1300,17 +1302,46 @@ export type BulkGroup = {
   user_email: string;
   user_name: string;
   active_members: number;
-  members_amount: Money;
-  schedule_type: "one_time" | "recurring" | "";
-  frequency: "daily" | "weekly" | "monthly" | "";
-  schedule_active: boolean;
-  next_run_at: string | null;
-  occurrences_run: number;
-  schedule_end_type: "until_cancelled" | "on_date" | "after_count" | "";
-  schedule_end_date: string | null;
-  schedule_max_occurrences: number | null;
+  /** How many of the group's scheduled payments are still active (a group can have several). */
+  active_schedules?: number;
+  // Before Dec 2026 a group had one schedule and members had saved amounts. Kept optional
+  // so the hub still reads a backend that sends the older shape.
+  members_amount?: Money | null;
+  schedule_type?: "one_time" | "recurring" | "";
+  frequency?: "daily" | "weekly" | "monthly" | "";
+  schedule_active?: boolean;
+  next_run_at?: string | null;
+  occurrences_run?: number;
+  schedule_end_type?: "until_cancelled" | "on_date" | "after_count" | "";
+  schedule_end_date?: string | null;
+  schedule_max_occurrences?: number | null;
   run_count: number;
   last_run_at: string | null;
+};
+
+export const BULK_SCHEDULE_STATUSES = ["active", "completed", "cancelled"] as const;
+
+/** A scheduled payment: some of a group's members, with amounts, once or repeating. */
+export type BulkSchedule = {
+  id: number;
+  group: number;
+  group_name: string;
+  type: "one_time" | "recurring";
+  frequency: "daily" | "weekly" | "monthly" | null;
+  start_at: string;
+  end_type: "until_cancelled" | "on_date" | "after_count" | null;
+  end_date: string | null;
+  max_occurrences: number | null;
+  remaining_occurrences: number | null;
+  narration: string;
+  status: (typeof BULK_SCHEDULE_STATUSES)[number];
+  next_run_at: string | null;
+  occurrences_run: number;
+  recipients: { member_id: number; alias: string; account_name: string; account_number: string; bank_name: string; is_active: boolean; amount: Money }[];
+  amount_total: Money;
+  last_run: { id: number; status: string; failure_reason: string; scheduled_for: string | null; grand_total: Money; created_at: string } | null;
+  created_at: string;
+  cancelled_at: string | null;
 };
 
 export type BulkGroupMember = {
@@ -1320,13 +1351,14 @@ export type BulkGroupMember = {
   account_number: string;
   bank_name: string;
   bank_code: string;
-  amount: Money;
+  /** Gone since Dec 2026: amounts are chosen per payment. */
+  amount?: Money | null;
   is_active: boolean;
   verified_at: string | null;
   created_at: string;
 };
 
-export type BulkGroupDetail = BulkGroup & { narration: string; members: BulkGroupMember[]; recent_runs: BulkRun[] };
+export type BulkGroupDetail = BulkGroup & { narration: string; members: BulkGroupMember[]; recent_runs: BulkRun[]; schedules?: BulkSchedule[] };
 
 export type BulkRunFilters = DateRange & {
   page?: number;
@@ -1436,9 +1468,33 @@ export type MigrationCustomer = {
   lock_reason: string | null;
   migrated: boolean;
   date_migrated: string | null;
+  /** The 9PSB wallet number: the current number if not migrated yet, null if they only ever had a virtual account. */
+  legacy_account_number?: string | null;
   migration: Migration | null;
 };
-export type MigrationCustomerDetail = MigrationCustomer & { legacy_account_number?: string; ledger_balance?: string };
+export type MigrationCustomerDetail = MigrationCustomer & { ledger_balance?: string };
+
+export const MIGRATED_HOW = ["migration", "old_endpoint", "new_account"] as const;
+export type MigratedHow = (typeof MIGRATED_HOW)[number];
+
+/** A customer on the virtual account, with their old wallet number (GET /migrated/). */
+export type MigratedCustomer = {
+  user_id: number;
+  name: string;
+  email: string;
+  phone_number: string;
+  account_number: string;
+  account_name: string;
+  bank_name: string;
+  legacy_account_number: string | null;
+  date_migrated: string | null;
+  how: MigratedHow;
+  trigger: string | null;
+  moved_amount: string | null;
+  legacy_wallet_suspended: boolean | null;
+  notified_at: string | null;
+};
+export type MigratedFilters = { page?: number; page_size?: number; how?: string; search?: string; from?: string; to?: string };
 
 export type MigrationRun = {
   id: number;
@@ -1465,6 +1521,7 @@ export type MigrationSummary = {
   settings: MigrationSettings;
   accounts: number;
   migrated: number;
+  migrated_by_how?: Record<MigratedHow, number>;
   not_migrated: number;
   not_migrated_by_app: Record<MigrationApp, number>;
   migrated_unverified: number;
@@ -1510,6 +1567,9 @@ export const getMigrationSummary = () => get<MigrationSummary>(`${AM}/summary/`)
 export const listMigrationCustomers = (q: MigrationListFilters) => get<Paginated<MigrationCustomer>>(`${AM}/`, q);
 export const downloadMigrationCustomersCsv = (q: MigrationListFilters) =>
   downloadFile(`${AM}/${toQuery({ ...q, page: undefined, page_size: undefined, format: "csv" })}`, `account-migrations-${new Date().toISOString().slice(0, 10)}.csv`);
+export const listMigratedCustomers = (q: MigratedFilters) => get<Paginated<MigratedCustomer>>(`${AM}/migrated/`, q);
+export const downloadMigratedCsv = (q: MigratedFilters) =>
+  downloadFile(`${AM}/migrated/${toQuery({ ...q, page: undefined, page_size: undefined, format: "csv" })}`, `migrated-customers-${new Date().toISOString().slice(0, 10)}.csv`);
 export const getMigrationCustomer = (userId: number | string) => get<MigrationCustomerDetail>(`${AM}/${userId}/`);
 export const checkMigrationWallet = (userId: number | string) => get<WalletCheck>(`${AM}/${userId}/wallet/`);
 export const dryRunMigration = (userId: number | string) =>

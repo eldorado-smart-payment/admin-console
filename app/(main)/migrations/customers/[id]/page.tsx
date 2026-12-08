@@ -24,7 +24,7 @@ export default function MigrationCustomerPage() {
   if (!c) return null;
 
   const m = c.migration;
-  const legacy = m?.legacy_account_number || c.legacy_account_number || "";
+  const legacy = c.legacy_account_number || m?.legacy_account_number || "";
 
   return (
     <>
@@ -49,7 +49,8 @@ export default function MigrationCustomerPage() {
       )}
       {m?.status === "needs_review" && <Alert tone="warning"><b>Needs review.</b> {m.last_error || "The balances didn't match (nothing was changed), or 9PSB didn't confirm a transfer."}</Alert>}
       {m?.status === "failed" && <Alert tone="error"><b>Failed</b>{m.step ? ` after “${STEP_LABEL[m.step as MigrationStep] ?? m.step}”` : ""}: {m.last_error || "unknown error"}. Retrying continues from the step that failed.</Alert>}
-      {needsSweep(c) && <Alert tone="warning"><b>Migrated, but not verified.</b> The old wallet was never emptied or suspended. Use <b>Sweep old wallet</b>.</Alert>}
+      {c.migrated && !legacy && <Alert tone="info"><b>New account.</b> This customer only ever had a virtual account, so there is no old wallet to move.</Alert>}
+      {needsSweep(c) && !!legacy && <Alert tone="warning"><b>Migrated, but not verified.</b> The old wallet was never emptied or suspended. Use <b>Sweep old wallet</b>.</Alert>}
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 sm:gap-6 items-start">
         <div className="xl:col-span-2 space-y-4 sm:space-y-6">

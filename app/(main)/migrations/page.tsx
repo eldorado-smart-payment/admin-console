@@ -5,14 +5,15 @@ import { useRouter } from "next/navigation";
 import { Donut, countFormat } from "@/components/finance/charts";
 import { StackBar, orNull403 } from "@/components/hubs/parts";
 import { SwitchesPanel, UpgradeNoticesPanel } from "@/components/migrations/controls";
-import { APP_LABEL, OpenRunCard, STATUS_COLOR, STATUS_LABEL, usePoll } from "@/components/migrations/parts";
+import { APP_LABEL, HOW_LABEL, OpenRunCard, STATUS_COLOR, STATUS_LABEL, usePoll } from "@/components/migrations/parts";
 import { Icon } from "@/components/ui/Icon";
 import { Alert, Loading, PageHeader, Panel, StatCard, btnPrimary, btnSecondary } from "@/components/ui/kit";
 import { formatCount, formatMoney } from "@/lib/format";
-import { MIGRATION_APPS, MIGRATION_STATUSES, getMigrationSummary, type MigrationSummary } from "@/lib/staffApi";
+import { MIGRATED_HOW, MIGRATION_APPS, MIGRATION_STATUSES, getMigrationSummary, type MigrationSummary } from "@/lib/staffApi";
 import { useApi } from "@/lib/useApi";
 
 const APP_COLORS = { v2: "#1e3a8a", v1: "#c08a00", dormant: "#94a3b8" };
+const HOW_COLORS = { migration: "#2e7d32", old_endpoint: "#f59e0b", new_account: "#0284c7" };
 
 export default function MigrationsOverviewPage() {
   const { data, setData, loading, error, reload } = useApi(() => orNull403(getMigrationSummary), "migration-summary");
@@ -61,7 +62,14 @@ function Body({ s, onChange, reload }: { s: MigrationSummary; onChange: (s: Migr
 
       <div className="grid grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-3">
         <StatCard label="Customer accounts" value={formatCount(s.accounts)} />
-        <StatCard label="Migrated" value={formatCount(s.migrated)} sub={`${pct.toFixed(1)}% of accounts`} tone="good" />
+        <Link href="/migrations/migrated" className="block hover:opacity-90">
+          <StatCard
+            label="Migrated"
+            value={formatCount(s.migrated)}
+            sub={s.migrated_by_how ? `${pct.toFixed(1)}% · ${formatCount(s.migrated_by_how.migration ?? 0)} moved, ${formatCount(s.migrated_by_how.new_account ?? 0)} new →` : `${pct.toFixed(1)}% of accounts →`}
+            tone="good"
+          />
+        </Link>
         <StatCard label="Not migrated" value={formatCount(s.not_migrated)} />
         <StatCard label="Needs review" value={formatCount(review)} sub="Stopped, waiting for someone" tone={review > 0 ? "warn" : undefined} />
         <StatCard label="Failed" value={formatCount(failed)} sub="Retry continues from the failed step" tone={failed > 0 ? "bad" : undefined} />
@@ -79,7 +87,9 @@ function Body({ s, onChange, reload }: { s: MigrationSummary; onChange: (s: Migr
                 </div>
                 <StackBar
                   parts={[
-                    { key: "migrated", label: "Migrated", value: s.migrated, color: "#2e7d32" },
+                    ...(s.migrated_by_how
+                      ? MIGRATED_HOW.map((h) => ({ key: h, label: `Migrated · ${HOW_LABEL[h].label}`, value: s.migrated_by_how?.[h] ?? 0, color: HOW_COLORS[h] }))
+                      : [{ key: "migrated", label: "Migrated", value: s.migrated, color: "#2e7d32" }]),
                     ...MIGRATION_APPS.map((a) => ({ key: a, label: `Not migrated · ${APP_LABEL[a]}`, value: s.not_migrated_by_app[a] ?? 0, color: APP_COLORS[a] })),
                   ]}
                 />
@@ -125,7 +135,10 @@ function Body({ s, onChange, reload }: { s: MigrationSummary; onChange: (s: Migr
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 sm:gap-6">
         <Rollout s={s} />
-        <UpgradeNoticesPanel v1Count={s.not_migrated_by_app.v1 ?? null} />
+        <div className="space-y-4 sm:space-y-6">
+          <WhoPanel />
+          <UpgradeNoticesPanel v1Count={s.not_migrated_by_app.v1 ?? null} />
+        </div>
       </div>
     </div>
   );
@@ -138,7 +151,7 @@ function AttentionPanel({ s, review, failed, locked }: { s: MigrationSummary; re
       tone: "warn",
       title: `${formatCount(s.migrated_unverified)} migrated but not verified`,
       text: "Moved by the old in-app endpoint; their old wallet was never emptied or suspended. Sweep each one.",
-      href: "/migrations/customers?state=migrated_unverified",
+      href: "/migrations/migrated?how=old_endpoint",
       action: "Sweep",
     },
     review > 0 && { key: "review", tone: "warn", title: `${formatCount(review)} need review`, text: "Balances didn't match (nothing changed), or 9PSB didn't confirm a transfer.", href: "/migrations/customers?state=needs_review", action: "Review" },
@@ -197,6 +210,30 @@ function Rollout({ s }: { s: MigrationSummary }) {
           </li>
         ))}
       </ol>
+    </Panel>
+  );
+}
+
+/** Who the backend moves, and when (contract: "Who gets migrated, and when"). */
+function WhoPanel() {
+  const rows = [
+    { icon: "login", title: "Existing customers on a 9PSB wallet", text: "Migrated when they sign in on the new app (v2) while both switches are on. Staff can also migrate them one at a time or in batch runs." },
+    { icon: "verified_user", title: "New customers on the new app", text: "Get a virtual account when their KYC (liveness) is approved, and are marked migrated then. Nothing moves and no email is sent. Older ones are marked at their next v2 sign-in, even with the switches off." },
+    { icon: "block", title: "KYC never replaces a wallet number", text: "Customers who already have a 9PSB wallet are only moved by the migration." },
+  ];
+  return (
+    <Panel title="Who gets migrated, and when">
+      <ul className="divide-y divide-outline-variant">
+        {rows.map((r) => (
+          <li key={r.title} className="px-4 py-3 flex gap-3">
+            <Icon name={r.icon} className="text-secondary text-[20px] mt-0.5" />
+            <div className="min-w-0">
+              <p className="text-body-sm font-bold text-primary">{r.title}</p>
+              <p className="text-[12px] text-on-surface-variant">{r.text}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
     </Panel>
   );
 }

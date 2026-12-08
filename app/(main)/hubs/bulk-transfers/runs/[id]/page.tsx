@@ -73,13 +73,16 @@ export default function BulkRunPage() {
   const items = status ? r.items.filter((i) => i.status === status) : r.items;
   const statuses = [...new Set(r.items.map((i) => i.status))];
   const providerFees = r.items.reduce((s, i) => s + n(i.provider_fee), 0);
+  // A reversed transfer was sent, then returned; its money (charges included) is refunded like a failure.
+  const reversed = r.items.filter((i) => i.status === "reversed").length;
+  const neverStarted = r.status === "failed" && n(r.member_count) === 0 && r.items.length === 0;
 
   return (
     <>
       <PageHeader
         crumbs={["Hubs", "Bulk Transfer Hub", `Run #${r.id}`]}
         title={<span className="flex flex-wrap items-center gap-2">{r.group_name || "Bulk transfer"} <RunStatus status={r.status} /></span>}
-        description={`Run #${r.id} · ${r.trigger === "scheduled" ? "Scheduled" : "Paid now"} · started ${formatDateTime(r.created_at)}`}
+        description={`Run #${r.id} · ${r.trigger === "scheduled" ? `Scheduled payment${r.schedule ? ` #${r.schedule}` : ""}` : "Paid now"} · started ${formatDateTime(r.created_at)}`}
         actions={
           <button className={btnSecondary} onClick={() => router.back()}>
             <Icon name="arrow_back" className="text-[16px]" /> Back
@@ -88,6 +91,12 @@ export default function BulkRunPage() {
       />
 
       {r.failure_reason && <Alert tone="error"><b>Failure reason:</b> {r.failure_reason}</Alert>}
+      {neverStarted && (
+        <Alert tone="info">This scheduled payment never started, so nobody was paid and nothing was debited. The customer got a push notification; a recurring schedule moves on to its next date.</Alert>
+      )}
+      {reversed > 0 && (
+        <Alert tone="warning">{formatCount(reversed)} transfer{reversed === 1 ? " was" : "s were"} reversed by the recipient&apos;s bank. The full debit, charges included, was refunded to the customer.</Alert>
+      )}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <StatCard label="Reached recipients" value={formatMoney(r.amount_completed)} sub={`of ${formatMoney(r.amount_total)}`} tone={n(r.amount_failed) > 0 ? "warn" : "good"} />
@@ -102,7 +111,7 @@ export default function BulkRunPage() {
             parts={[
               { key: "completed", label: "Paid", value: n(r.items_completed), color: ITEM_COLORS.completed },
               { key: "pending", label: "Pending", value: n(r.items_pending), color: ITEM_COLORS.pending },
-              { key: "failed", label: "Failed", value: n(r.items_failed), color: ITEM_COLORS.failed },
+              { key: "failed", label: reversed ? "Failed or reversed" : "Failed", value: n(r.items_failed), color: ITEM_COLORS.failed },
             ]}
           />
         </div>

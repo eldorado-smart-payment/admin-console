@@ -31,6 +31,12 @@ export const STATE_LABEL: Record<string, string> = {
 export const APP_LABEL: Record<MigrationApp, string> = { v2: "New app (v2)", v1: "Old app only (v1)", dormant: "Dormant" };
 export const APP_SHORT: Record<MigrationApp, string> = { v2: "v2", v1: "v1", dormant: "Dormant" };
 
+export const HOW_LABEL: Record<string, { label: string; text: string }> = {
+  migration: { label: "Migrated", text: "Moved by this flow: wallet emptied and suspended." },
+  old_endpoint: { label: "Old endpoint", text: "Moved by the old in-app endpoint. The old wallet hasn't been swept." },
+  new_account: { label: "New account", text: "Only ever had a virtual account (KYC approved on the new app). Nothing to move." },
+};
+
 export const SCOPE_LABEL: Record<RunScope, string> = {
   v2_active: "Active on the new app (v2)",
   v1_only: "Old app only (v1)",
@@ -103,7 +109,10 @@ export const customerColumns: Column<MigrationCustomer>[] = [
         <p className="font-mono text-[12px]">{c.account_number || "—"}</p>
         <p className="text-[11px] text-outline">
           {c.account_type || "—"}
-          {c.migration?.legacy_account_number && c.migration.legacy_account_number !== c.account_number ? ` · was ${c.migration.legacy_account_number}` : ""}
+          {(() => {
+            const old = c.legacy_account_number ?? c.migration?.legacy_account_number;
+            return old && old !== c.account_number ? ` · was ${old}` : "";
+          })()}
         </p>
       </div>
     ),

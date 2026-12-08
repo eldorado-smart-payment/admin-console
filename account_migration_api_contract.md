@@ -33,6 +33,7 @@ The examples below show only the `data` part of the response.
 |---|---|---|---|
 | GET | `/staff/account-migrations/summary/` | view | Counts, switches, open run |
 | GET | `/staff/account-migrations/` | view | Customers (filters, CSV) |
+| GET | `/staff/account-migrations/migrated/` | view | Migrated customers with their old account number |
 | GET | `/staff/account-migrations/{user_id}/` | view | One customer, with steps and transfers |
 | GET | `/staff/account-migrations/{user_id}/wallet/` | view | Live 9PSB balance of the old wallet |
 | POST | `/staff/account-migrations/{user_id}/migrate/` | single | Dry run, step by step, or full migration |
@@ -94,6 +95,19 @@ Superusers can do everything.
 ### PATCH `/settings/`
 Needs `run_bulk_account_migration`. Body: any of `{"enabled": true, "on_login": true}`. Returns the new settings.
 
+## Who gets migrated, and when
+
+- **Existing customers on a 9PSB wallet:** they are migrated when they sign
+  in on the new app (v2), while both `enabled` and `on_login` are on. Staff
+  can also migrate them one at a time or in batch runs.
+- **New customers on the new app:** they get a static virtual account when
+  their KYC (liveness) is approved, and they are marked as migrated at that
+  moment. There is nothing to move and no email is sent. Customers created
+  this way before this change are marked the next time they sign in on the
+  new app, even while the switches are off, because no money moves.
+- A KYC approval never replaces an existing 9PSB wallet number. Those
+  customers are moved by the migration instead.
+
 ## Suggested rollout
 
 1. Turn on `enabled` only (leave `on_login` off).
@@ -136,6 +150,7 @@ Needs `run_bulk_account_migration`. Body: any of `{"enabled": true, "on_login": 
   "settings": {"enabled": true, "on_login": false, "balance_tolerance": "1.00", "active_days": 90},
   "accounts": 12840,
   "migrated": 310,
+  "migrated_by_how": {"migration": 268, "old_endpoint": 42, "new_account": 0},
   "not_migrated": 12530,
   "not_migrated_by_app": {"v2": 4100, "v1": 2900, "dormant": 5530},
   "migrated_unverified": 42,
@@ -172,6 +187,7 @@ Row:
   "lock_reason": null,
   "migrated": true,
   "date_migrated": "2026-12-07T10:12:03Z",
+  "legacy_account_number": "1100005012",
   "migration": {
     "status": "completed", "step": "finalize", "trigger": "login", "run_id": null,
     "legacy_account_number": "1100005012", "virtual_account_number": "9900005012",
@@ -182,15 +198,51 @@ Row:
   }
 }
 ```
-`migration` is `null` for customers who have not been tried yet.
+`legacy_account_number` is the customer's 9PSB wallet number. For a
+customer who is not migrated yet, it is their current account number. It is
+`null` for customers who only ever had a virtual account. `migration` is
+`null` for customers who have not been tried yet.
+
+### GET `/migrated/`
+Customers on the virtual account, with their old (9PSB wallet) account
+number. Paginated. Query parameters:
+- `how`:
+  - `migration`: moved by this flow
+  - `old_endpoint`: moved by the old in-app endpoint; the old wallet has not been swept (use `sweep`)
+  - `new_account`: only ever had a virtual account, so there is no old number
+- `search`: name, email, phone, or account number (new or old)
+- `from`, `to`: date migrated, `YYYY-MM-DD`
+- `format=csv`: download every matching row
+
+Rows are sorted by newest migration first.
+```json
+{
+  "user_id": 5012,
+  "name": "Ada Obi",
+  "email": "ada@example.com",
+  "phone_number": "+2348012345678",
+  "account_number": "9900005012",
+  "account_name": "Ada Obi",
+  "bank_name": "9PSB",
+  "legacy_account_number": "1100005012",
+  "date_migrated": "2026-12-07T10:12:03Z",
+  "how": "migration",
+  "trigger": "login",
+  "moved_amount": "5000.00",
+  "legacy_wallet_suspended": true,
+  "notified_at": "2026-12-07T10:12:05Z"
+}
+```
+`legacy_account_number` is `null` for `new_account` customers. `trigger`,
+`moved_amount` and `notified_at` are `null` when the customer was not moved
+by this flow.
 
 ### GET `/{user_id}/`
 Returns the row above. `migration` also includes `moves` (every transfer off
 the old wallet, with its 9PSB reference and status), `log` (every step with
 its time and result), `legacy_account_name`, `legacy_bank_name`,
 `previous_account_type`, `review_note`, `reviewed_by`, `reviewed_at` and
-`initiated_by`. The response also includes `legacy_account_number` and
-`ledger_balance` at the top level.
+`initiated_by`. The response also includes `ledger_balance` at the top level.
 
 ### GET `/{user_id}/wallet/`
 Calls 9PSB for the current balance of the customer's old wallet.

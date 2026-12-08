@@ -11,7 +11,7 @@ import { formatCount, formatDateTime, formatMoney, toNumber } from "@/lib/format
 import type { Range } from "@/lib/period";
 import {
   BULK_GROUPS_PATH, BULK_RUNS_PATH, exportFile, listBulkGroups, listBulkRuns,
-  type BulkGroup, type BulkRun, type BulkSummary,
+  type BulkGroup, type BulkRun, type BulkSchedule, type BulkSummary,
 } from "@/lib/staffApi";
 import { useApi, useFilters } from "@/lib/useApi";
 
@@ -24,19 +24,38 @@ export const RUN_STATUS_LABEL: Record<string, string> = {
   failed: "Failed",
 };
 
-export const ITEM_COLORS = { completed: "#2e7d32", pending: "#c08a00", failed: "#c62828" };
+export const ITEM_COLORS = { completed: "#2e7d32", pending: "#c08a00", failed: "#c62828", reversed: "#7c3aed" };
 
 export const runHref = (id: number | string) => `/hubs/bulk-transfers/runs/${id}`;
 export const groupHref = (id: number | string) => `/hubs/bulk-transfers/groups/${id}`;
 
 /** "Monthly, until cancelled", "Once", "Weekly, 4 of 12 runs", or "No schedule". */
 export function scheduleText(g: Pick<BulkGroup, "schedule_type" | "frequency" | "schedule_end_type" | "schedule_end_date" | "schedule_max_occurrences" | "occurrences_run">): string {
+  if (g.schedule_end_type === undefined && g.schedule_type === undefined) return "No schedule";
   if (!g.schedule_type) return "No schedule";
   if (g.schedule_type === "one_time") return "Once";
   const freq = g.frequency ? g.frequency.charAt(0).toUpperCase() + g.frequency.slice(1) : "Recurring";
   if (g.schedule_end_type === "on_date" && g.schedule_end_date) return `${freq}, until ${formatDateTime(g.schedule_end_date).split(",")[0]}`;
-  if (g.schedule_end_type === "after_count" && g.schedule_max_occurrences) return `${freq}, ${formatCount(g.occurrences_run)} of ${formatCount(g.schedule_max_occurrences)} runs`;
+  if (g.schedule_end_type === "after_count" && g.schedule_max_occurrences) return `${freq}, ${formatCount(g.occurrences_run ?? 0)} of ${formatCount(g.schedule_max_occurrences)} runs`;
   return `${freq}, until cancelled`;
+}
+
+/** One scheduled payment in words, e.g. "Monthly, 2 of 6 payments" or "Once on 31 Jan 2027, 09:00". */
+export function bulkScheduleText(s: BulkSchedule): string {
+  if (s.type === "one_time") return `Once on ${formatDateTime(s.start_at)}`;
+  const freq = s.frequency ? s.frequency.charAt(0).toUpperCase() + s.frequency.slice(1) : "Recurring";
+  if (s.end_type === "on_date" && s.end_date) return `${freq}, until ${s.end_date}`;
+  if (s.end_type === "after_count" && s.max_occurrences) return `${freq}, ${formatCount(s.occurrences_run)} of ${formatCount(s.max_occurrences)} payments`;
+  return `${freq}, until cancelled`;
+}
+
+/** A group's schedules at a glance: the new count of active scheduled payments, or the older single schedule. */
+export function groupScheduleSummary(g: BulkGroup): { text: string; on: boolean | null } {
+  if (g.active_schedules !== undefined) {
+    const n = num(g.active_schedules);
+    return { text: n === 0 ? "No active schedules" : `${formatCount(n)} active schedule${n === 1 ? "" : "s"}`, on: n > 0 };
+  }
+  return { text: scheduleText(g), on: g.schedule_type ? !!g.schedule_active : null };
 }
 
 /** Recipients paid / still going / failed in one run, as a thin bar with the counts. */
@@ -73,7 +92,7 @@ export function runColumns({ withCustomer = true }: { withCustomer?: boolean } =
       render: (r) => (
         <div className="min-w-0">
           <p className="font-bold text-primary truncate">{r.group_name || "—"}</p>
-          <p className="text-[11px] text-outline">Run #{r.id}</p>
+          <p className="text-[11px] text-outline">Run #{r.id}{r.schedule ? ` · schedule #${r.schedule}` : ""}</p>
         </div>
       ),
     },
@@ -170,14 +189,29 @@ const groupColumns: Column<BulkGroup>[] = [
     render: (g) => <div className="min-w-0"><p className="truncate">{g.user_name || g.user_email}</p><p className="text-[11px] text-outline truncate">{g.user_email}</p></div>,
   },
   { key: "active_members", header: "Recipients", align: "right", className: "tabular-nums", render: (g) => formatCount(g.active_members), sortValue: (g) => num(g.active_members) },
-  { key: "members_amount", header: "Per run", align: "right", className: "tabular-nums whitespace-nowrap font-bold", render: (g) => formatMoney(g.members_amount), sortValue: (g) => num(g.members_amount) },
+  {
+    key: "members_amount",
+    header: "Per run",
+    align: "right",
+    className: "tabular-nums whitespace-nowrap font-bold",
+    // Amounts are now chosen per payment, so newer groups have none saved.
+    render: (g) => (g.members_amount == null ? <span className="text-outline font-normal text-[11px]">Set per payment</span> : formatMoney(g.members_amount)),
+    sortValue: (g) => num(g.members_amount),
+  },
   {
     key: "schedule",
     header: "Schedule",
     render: (g) => (
       <div className="flex items-center gap-2 whitespace-nowrap">
-        {g.schedule_type ? <Tag tone={g.schedule_active ? "green" : "grey"}>{g.schedule_active ? "On" : "Off"}</Tag> : null}
-        <span className="text-[12px]">{scheduleText(g)}</span>
+        {(() => {
+          const sum = groupScheduleSummary(g);
+          return (
+            <>
+              {sum.on !== null && g.active_schedules === undefined && <Tag tone={sum.on ? "green" : "grey"}>{sum.on ? "On" : "Off"}</Tag>}
+              <span className={`text-[12px] ${sum.on ? "font-bold text-primary" : ""}`}>{sum.text}</span>
+            </>
+          );
+        })()}
       </div>
     ),
   },
@@ -200,8 +234,8 @@ export function GroupsList() {
           onChange={(v) => set("scheduled", v)}
           options={[
             { value: "", label: "All groups" },
-            { value: "true", label: "Schedule on" },
-            { value: "false", label: "Schedule off" },
+            { value: "true", label: "With active schedules" },
+            { value: "false", label: "No active schedule" },
           ]}
         />
         <SearchField label="Group name" value={filters.search} onChange={(v) => set("search", v)} placeholder="Contains…" className="w-48" />
