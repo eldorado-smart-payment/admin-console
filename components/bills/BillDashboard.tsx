@@ -82,7 +82,8 @@ export function BillDashboard({ crumbs, title, description, actions, tabs = true
   const t = s?.totals;
   const p = previous.data?.totals;
   const days = eachDay(range);
-  const spark = (f: (d: DailyPoint) => number) => (daily.data ? days.map((d) => { const x = daily.data!.get(d); return x ? f(x) : 0; }) : undefined);
+  const dailyData = daily.data;
+  const spark = (f: (d: DailyPoint) => number) => (dailyData ? days.map((d) => { const x = dailyData.get(d); return x ? f(x) : 0; }) : undefined);
 
   const focusOn = (k: "provider" | "biller_type" | "biller", v: string) => {
     set(k, v);

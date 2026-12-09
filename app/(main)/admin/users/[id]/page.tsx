@@ -260,7 +260,7 @@ function RolesPanel({ user, busy, onSave }: { user: AdminUser; busy: boolean; on
         ) : (roles.data?.data ?? []).length === 0 ? (
           <p className="text-[12px] text-outline">No roles defined yet. <Link className="text-secondary font-bold" href="/admin/roles">Create one</Link>.</p>
         ) : (
-          roles.data!.data.map((r) => (
+          (roles.data?.data ?? []).map((r) => (
             <label key={r.id} className="flex items-start gap-2 text-body-sm py-1">
               <input
                 type="checkbox"

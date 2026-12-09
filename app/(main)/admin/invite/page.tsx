@@ -171,7 +171,7 @@ export default function InviteAdminPage() {
             </p>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-              {roles.data!.data.map((r) => (
+              {(roles.data?.data ?? []).map((r) => (
                 <label
                   key={r.id}
                   className={`flex items-start gap-2 p-3 rounded-lg border cursor-pointer transition-colors ${

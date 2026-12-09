@@ -52,6 +52,7 @@ export function AdjustWalletModal({ onClose, onDone, initialAccount = "" }: {
   if (updateLedger === null) problems.push("Choose whether to update the customer's in-app ledger.");
 
   const send = async () => {
+    if (updateLedger === null) return;
     setSending(true);
     setError(null);
     try {
@@ -59,7 +60,7 @@ export function AdjustWalletModal({ onClose, onDone, initialAccount = "" }: {
         account_number: account.trim(),
         amount: Math.round(amountNum * 100) / 100,
         reason: reason.trim(),
-        update_ledger: updateLedger!,
+        update_ledger: updateLedger,
         idempotency_key: key,
       });
       const kind = res.status === 201 ? "completed" : res.status === 202 ? "accepted" : "duplicate";

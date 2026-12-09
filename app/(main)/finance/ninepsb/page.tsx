@@ -23,8 +23,11 @@ export default function NinePsbPage() {
   const account = kind === "custom" ? custom.trim() : kind;
   const customInvalid = kind === "custom" && !/^\d{6,20}$/.test(custom.trim());
 
-  const balance = useApi(() => getNinePsbBalance(applied!.account), applied ? `bal:${applied.account}` : null);
-  const statement = useApi(() => getNinePsbStatement(applied!), applied ? `ninepsb-statement:${JSON.stringify(applied)}` : null);
+  // Guard inside the fetchers rather than with `applied!`: the React Compiler reads a closure's
+  // dependencies (here `applied.account`) on every render, and `!` would let that crash while
+  // nothing has been applied yet. useApi only calls them once the key is non-null anyway.
+  const balance = useApi(() => (applied ? getNinePsbBalance(applied.account) : Promise.reject(new Error("No account"))), applied ? `bal:${applied.account}` : null);
+  const statement = useApi(() => (applied ? getNinePsbStatement(applied) : Promise.reject(new Error("No account"))), applied ? `ninepsb-statement:${JSON.stringify(applied)}` : null);
 
   const load = (e: React.FormEvent) => {
     e.preventDefault();

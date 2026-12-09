@@ -318,8 +318,8 @@ export function DataTable<T>({ columns, rows, rowKey, loading, error, empty = "N
   const alignCls = (a?: string) => (a === "right" ? "text-right" : a === "center" ? "text-center" : "text-left");
   const sortCol = sort && columns.find((c) => c.key === sort.key && c.sortValue);
   let shown = rows;
-  if (sortCol && sort) {
-    const val = sortCol.sortValue!;
+  const val = sortCol ? sortCol.sortValue : undefined;
+  if (val && sort) {
     shown = [...rows].sort((a, b) => {
       const x = val(a);
       const y = val(b);

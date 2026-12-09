@@ -27,9 +27,11 @@ function writeCache(key: string, data: unknown) {
   }, CACHE_TTL_MS);
   cache.set(key, { data, timer });
   if (cache.size > CACHE_MAX) {
-    const [oldestKey, oldest] = cache.entries().next().value!;
-    clearTimeout(oldest.timer);
-    cache.delete(oldestKey);
+    const first = cache.entries().next().value;
+    if (first) {
+      clearTimeout(first[1].timer);
+      cache.delete(first[0]);
+    }
   }
 }
 

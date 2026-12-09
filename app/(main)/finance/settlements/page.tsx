@@ -123,11 +123,11 @@ function UploadModal({ onClose, onUploaded }: { onClose: () => void; onUploaded:
   const ready = provider && date && file && !mapError && !tooBig;
 
   const submit = async () => {
-    if (!ready) return;
+    if (!ready || !file) return;
     setBusy(true);
     setError(null);
     try {
-      const res = await uploadSettlement({ provider, settlement_date: date, file: file!, column_map: columnMap, reconcile });
+      const res = await uploadSettlement({ provider, settlement_date: date, file, column_map: columnMap, reconcile });
       onUploaded(res.data.batch.id);
     } catch (err) {
       setError(errorMessage(err, "Upload failed"));

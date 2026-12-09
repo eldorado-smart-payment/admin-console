@@ -38,7 +38,8 @@ export default function RoleDetailPage() {
     try {
       const res = await fn();
       // PATCH returns the role without members; keep the members we already have.
-      if (res.data) setRole((prev) => ({ ...res.data!, members: res.data!.members ?? prev?.members }));
+      const saved = res.data;
+      if (saved) setRole((prev) => ({ ...saved, members: saved.members ?? prev?.members }));
       setNotice({ tone: "success", text: res.message || "Saved" });
     } catch (err) {
       setNotice({ tone: "error", text: errorMessage(err) });

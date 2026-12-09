@@ -642,11 +642,11 @@ export default function KycSubmissionDetailPage() {
                 {detail.selfie_url ? (
                   <img
                     className="w-full h-full object-cover cursor-pointer"
-                    src={resolveImageUrl(detail.selfie_url)!}
+                    src={resolveImageUrl(detail.selfie_url) ?? undefined}
                     alt="Selfie"
                     onClick={() =>
                       setExpandedImage(
-                        resolveImageUrl(detail.selfie_url)!
+                        resolveImageUrl(detail.selfie_url) ?? ""
                       )
                     }
                   />
