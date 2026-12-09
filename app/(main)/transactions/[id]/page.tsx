@@ -267,6 +267,11 @@ export default function TransactionDetailPage() {
             <div>
               <p className="font-label-md text-on-surface-variant opacity-60 uppercase mb-1">Fee</p>
               <p className="text-on-surface font-semibold">{formatCurrency(tx.fee)}</p>
+              {tx.provider_fee != null && tx.eldorado_fee != null && Number(tx.fee) > 0 && (
+                <p className="text-[11px] text-on-surface-variant">
+                  Provider {formatCurrency(tx.provider_fee)} + ours {formatCurrency(tx.eldorado_fee)}
+                </p>
+              )}
             </div>
             {tx.stamp_duty !== undefined && tx.stamp_duty !== null && (
               <div>

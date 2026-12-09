@@ -46,7 +46,8 @@ export const CHANNELS = [
 export const DIRECTIONS = ["inflow", "outflow", "internal"] as const;
 export const ENTRY_STATUSES = ["pending", "completed", "reversed", "failed"] as const;
 export const SETTLEMENT_STATUSES = ["unsettled", "settled", "mismatch", "not_applicable"] as const;
-export const COST_SOURCES = ["settlement", "response", "schedule", "unknown", "none"] as const;
+/** `fixed`: 9PSB's ₦10.75 per bank transfer (PSB_TRANSFER_PROVIDER_FEE), whatever 9PSB reports. */
+export const COST_SOURCES = ["fixed", "settlement", "response", "schedule", "unknown", "none"] as const;
 export const PRODUCTS = ["transfers", "bills", "card_topups", "wallet_funding", "other"] as const;
 export const P2P_ROUTES = ["9psb", "internal_ledger"] as const;
 export const CARD_TYPES = ["VERVE", "VISA", "MASTERCARD", "AMEX", "DISCOVER", "CARD", "UNKNOWN"] as const;
@@ -242,6 +243,83 @@ export const getFinanceSummary = (q: SummaryFilters) => get<Report>(SUMMARY_PATH
 export const getFinanceTrend = (q: DateRange & { provider?: string }) => get<MetricRow[]>(TREND_PATH, q);
 export const getFloatPosition = () => get<FloatPosition>(`${FA}/reports/float-position/`);
 
+// ─── Finance audit: 9PSB remittance to the settlement account (§7) ──────────
+
+export const REMITTANCE_STATUSES = ["matched", "short", "over", "not_captured"] as const;
+export type RemittanceStatus = (typeof REMITTANCE_STATUSES)[number];
+
+/** The fee money for one day (or channel): what 9PSB owes the settlement account. */
+export type RemittanceFigures = {
+  count: number;
+  /** Transfers of ₦10,000 or more, which paid ₦50 stamp duty. */
+  with_stamp_duty_count: number;
+  amount: Money;
+  customer_paid: Money;
+  customer_fee: Money;
+  provider_fee: Money;
+  eldorado_fee: Money;
+  stamp_duty: Money;
+  remittance_due: Money;
+  /** Transfers where 9PSB's own response reported a charge other than ₦10.75. */
+  provider_fee_mismatch_count: number;
+};
+
+/** The settlement account's 9PSB statement and balance for one day. */
+export type SettlementAccountDay = {
+  number: string;
+  status: "captured" | "failed";
+  error: string | null;
+  opening_balance: Money | null;
+  closing_balance: Money | null;
+  credits_count: number;
+  credits_amount: Money;
+  fee_credits_count: number;
+  fee_credits_amount: Money;
+  debits_count: number;
+  debits_amount: Money;
+  /** The statement hit 9PSB's 10,000-row limit: figures may be low. */
+  statement_truncated: boolean;
+  /** opening − the previous day's closing. Should be 0. */
+  continuity_gap: Money | null;
+  captured_at: string | null;
+};
+
+export type RemittanceDay = RemittanceFigures & {
+  date: string;
+  by_channel: (RemittanceFigures & { channel: string })[];
+  remittance: {
+    due: Money;
+    /** null until the day is captured. */
+    received: Money | null;
+    fee_credits_count: number | null;
+    variance: Money | null;
+    status: RemittanceStatus;
+  };
+  /** null until the day is captured. */
+  settlement_account: SettlementAccountDay | null;
+};
+
+export type RemittanceReport = {
+  period: Period;
+  settlement_account: string;
+  rates: { transfer_fee: number; provider_fee: number; eldorado_fee: number; stamp_duty: number; stamp_duty_threshold: number };
+  totals: Partial<RemittanceFigures> & {
+    received: Money | null;
+    variance: Money | null;
+    days_captured: number;
+    days_short: number;
+    days_over: number;
+  };
+  opening_balance: Money | null;
+  closing_balance: Money | null;
+  days: RemittanceDay[];
+};
+
+export const REMITTANCE_PATH = `${FA}/reports/remittance/`;
+export const getRemittance = (q: DateRange) => get<RemittanceReport>(REMITTANCE_PATH, q);
+/** Read the settlement account's statement and balance for one day now (default yesterday). Needs manage_financial_audit. */
+export const captureRemittanceDay = (date?: string) => send<RemittanceDay>("POST", `${FA}/reports/remittance/capture/`, date ? { date } : {});
+
 // ─── Finance audit: bills (§8) ──────────────────────────────────────────────
 
 export type BillFilters = DateRange & { provider?: string; category?: string; group_by?: string };
@@ -254,11 +332,19 @@ export type EconomicsRow = {
   count: number;
   amount: Money;
   customer_paid: Money;
-  eldorado_fee: Money;
-  provider_commission: Money;
-  eldorado_commission: Money;
+  /** The whole fee the customer was charged (bank transfer: ₦20). */
+  customer_fee?: Money;
+  /** What the provider charged (bank transfer: 9PSB's fixed ₦10.75). */
   provider_fee: Money;
+  /** Eldorado's share of the fee: customer_fee − provider_fee (bank transfer: ₦9.25). */
+  eldorado_fee: Money;
+  /** What the provider owes us: 9PSB's ₦9.25 per transfer, or the Flutterwave bill commission. */
+  remittance_due?: Money;
+  provider_commission: Money;
+  /** eldorado_fee + provider_commission. */
+  eldorado_commission: Money;
   vat_on_provider_fee: Money;
+  /** Same as eldorado_commission now; kept for older screens. */
   eldorado_after_provider_fee: Money;
   stamp_duty: Money;
   cashback_cost: Money;
@@ -450,6 +536,12 @@ export type JournalEntry = {
   customer_paid?: Money;
   customer_fee: Money;
   provider_cost: Money;
+  /** customer_fee − provider_cost (bank transfer: ₦9.25). */
+  eldorado_fee?: Money;
+  /** What the provider owes us for this entry (9PSB: ₦9.25; Flutterwave bills: the commission). */
+  remittance_due?: Money;
+  /** The provider's own figure for its charge; on a bank transfer anything but ₦10.75 raises a fee_mismatch exception. */
+  reported_provider_fee?: Money | null;
   provider_cost_source: string;
   scheduled_cost: Money;
   provider_commission: Money;
@@ -1245,7 +1337,9 @@ export type BulkSummary = {
   runs_by_status: Partial<Record<(typeof BULK_RUN_STATUSES)[number], number>>;
   runs_by_trigger: Partial<Record<(typeof BULK_TRIGGERS)[number], number>>;
   items: { completed: number; pending: number; failed: number; amount_completed: Money };
-  groups: { total: number; scheduled_active: number; owners: number };
+  /** Counts as things are now, whatever the dates. */
+  groups: { total: number; with_active_schedule: number; owners: number };
+  schedules?: { active: number; one_time: number; recurring: number; due_next_24h: number };
 };
 
 export type BulkRun = {
@@ -1255,7 +1349,7 @@ export type BulkRun = {
   status: (typeof BULK_RUN_STATUSES)[number];
   trigger: (typeof BULK_TRIGGERS)[number];
   /** The scheduled payment that made this run; null for manual runs. */
-  schedule?: number | null;
+  schedule_id?: number | null;
   scheduled_for: string | null;
   failure_reason: string;
   user_id: number;
@@ -1302,48 +1396,63 @@ export type BulkGroup = {
   user_email: string;
   user_name: string;
   active_members: number;
-  /** How many of the group's scheduled payments are still active (a group can have several). */
-  active_schedules?: number;
-  // Before Dec 2026 a group had one schedule and members had saved amounts. Kept optional
-  // so the hub still reads a backend that sends the older shape.
-  members_amount?: Money | null;
-  schedule_type?: "one_time" | "recurring" | "";
-  frequency?: "daily" | "weekly" | "monthly" | "";
-  schedule_active?: boolean;
-  next_run_at?: string | null;
-  occurrences_run?: number;
-  schedule_end_type?: "until_cancelled" | "on_date" | "after_count" | "";
-  schedule_end_date?: string | null;
-  schedule_max_occurrences?: number | null;
+  /** How many of the group's scheduled payments are active (a group can have several). */
+  active_schedules: number;
+  /** The soonest payment among the group's active schedules. */
+  next_run_at: string | null;
   run_count: number;
   last_run_at: string | null;
 };
 
 export const BULK_SCHEDULE_STATUSES = ["active", "completed", "cancelled"] as const;
+export const BULK_SCHEDULE_TYPES = ["one_time", "recurring"] as const;
 
-/** A scheduled payment: some of a group's members, with amounts, once or repeating. */
+/** A scheduled payment (§21.6): some of a group's members, each with an amount, paid once or repeatedly. */
 export type BulkSchedule = {
   id: number;
-  group: number;
-  group_name: string;
-  type: "one_time" | "recurring";
-  frequency: "daily" | "weekly" | "monthly" | null;
+  created_at: string;
+  status: (typeof BULK_SCHEDULE_STATUSES)[number];
+  schedule_type: (typeof BULK_SCHEDULE_TYPES)[number];
+  /** Empty for one-time payments. */
+  frequency: "daily" | "weekly" | "monthly" | "" | null;
   start_at: string;
-  end_type: "until_cancelled" | "on_date" | "after_count" | null;
+  end_type: "until_cancelled" | "on_date" | "after_count" | "" | null;
   end_date: string | null;
   max_occurrences: number | null;
-  remaining_occurrences: number | null;
-  narration: string;
-  status: (typeof BULK_SCHEDULE_STATUSES)[number];
-  next_run_at: string | null;
   occurrences_run: number;
-  recipients: { member_id: number; alias: string; account_name: string; account_number: string; bank_name: string; is_active: boolean; amount: Money }[];
-  amount_total: Money;
-  last_run: { id: number; status: string; failure_reason: string; scheduled_for: string | null; grand_total: Money; created_at: string } | null;
-  created_at: string;
+  next_run_at: string | null;
   cancelled_at: string | null;
+  narration: string;
+  user_id: number;
+  user_email: string;
+  user_name: string;
+  group_id: number;
+  group_name: string;
+  /** Active recipients only. */
+  recipient_count: number;
+  /** Each payment, before charges, active recipients only. */
+  amount_total: Money;
+  /** null until the first payment comes due. */
+  last_run_id: number | null;
+  last_run_status: string | null;
+  last_run_failure_reason: string | null;
 };
 
+export type BulkScheduleRecipient = {
+  member_id: number;
+  amount: Money;
+  alias: string;
+  account_name: string;
+  account_number: string;
+  bank_name: string;
+  is_active: boolean;
+};
+
+export type BulkScheduleWithRecipients = BulkSchedule & { recipients: BulkScheduleRecipient[] };
+/** §21.7: the schedule, its recipients and its 50 latest runs. */
+export type BulkScheduleDetail = BulkScheduleWithRecipients & { runs: BulkRun[] };
+
+/** Members have no amount: amounts belong to each scheduled payment. */
 export type BulkGroupMember = {
   id: number;
   alias: string;
@@ -1351,20 +1460,35 @@ export type BulkGroupMember = {
   account_number: string;
   bank_name: string;
   bank_code: string;
-  /** Gone since Dec 2026: amounts are chosen per payment. */
-  amount?: Money | null;
   is_active: boolean;
   verified_at: string | null;
   created_at: string;
 };
 
-export type BulkGroupDetail = BulkGroup & { narration: string; members: BulkGroupMember[]; recent_runs: BulkRun[]; schedules?: BulkSchedule[] };
+export type BulkGroupDetail = BulkGroup & {
+  narration: string;
+  members: BulkGroupMember[];
+  /** Every scheduled payment of the group, active first. */
+  schedules: BulkScheduleWithRecipients[];
+  recent_runs: BulkRun[];
+};
 
 export type BulkRunFilters = DateRange & {
   page?: number;
   page_size?: number;
   status?: string;
   trigger?: string;
+  user?: string | number;
+  user_email?: string;
+  group?: string | number;
+  schedule?: string | number;
+};
+
+export type BulkScheduleFilters = {
+  page?: number;
+  page_size?: number;
+  status?: string;
+  type?: string;
   user?: string | number;
   user_email?: string;
   group?: string | number;
@@ -1382,11 +1506,14 @@ export type BulkGroupFilters = {
 const BT = "/bulk-transfers";
 export const BULK_RUNS_PATH = `${BT}/runs/`;
 export const BULK_GROUPS_PATH = `${BT}/groups/`;
+export const BULK_SCHEDULES_PATH = `${BT}/schedules/`;
 export const getBulkSummary = (q: DateRange) => get<BulkSummary>(`${BT}/summary/`, q);
 export const listBulkRuns = (q: BulkRunFilters) => get<Paginated<BulkRun>>(BULK_RUNS_PATH, q);
 export const getBulkRun = (id: number | string) => get<BulkRun & { items: BulkRunItem[] }>(`${BULK_RUNS_PATH}${id}/`);
 export const listBulkGroups = (q: BulkGroupFilters) => get<Paginated<BulkGroup>>(BULK_GROUPS_PATH, q);
 export const getBulkGroup = (id: number | string) => get<BulkGroupDetail>(`${BULK_GROUPS_PATH}${id}/`);
+export const listBulkSchedules = (q: BulkScheduleFilters) => get<Paginated<BulkSchedule>>(BULK_SCHEDULES_PATH, q);
+export const getBulkSchedule = (id: number | string) => get<BulkScheduleDetail>(`${BULK_SCHEDULES_PATH}${id}/`);
 
 // ─── Account migration (account_migration_api_contract.md) ─────────────────
 

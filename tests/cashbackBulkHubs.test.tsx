@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bulkChecks, bulkScheduleText, groupScheduleSummary, scheduleText } from "@/components/hubs/bulk";
+import { bulkChecks, bulkScheduleText, groupScheduleSummary } from "@/components/hubs/bulk";
 import { cashbackChecks } from "@/components/hubs/cashback";
 import { orNull403 } from "@/components/hubs/parts";
 import {
-  getBulkGroup, getBulkRun, getBulkSummary, getCashbackSummary, listBulkGroups, listBulkRuns, listCashbackCustomers,
-  listCashbackEntries, type BulkGroup, type BulkSchedule, type BulkSummary, type CashbackSummary,
+  getBulkGroup, getBulkRun, getBulkSchedule, getBulkSummary, getCashbackSummary, listBulkGroups, listBulkRuns, listBulkSchedules,
+  listCashbackCustomers, listCashbackEntries, type BulkSchedule, type BulkSummary, type CashbackSummary,
 } from "@/lib/staffApi";
 
 function jsonResponse(status: number, body: unknown) {
@@ -56,15 +56,14 @@ describe("Bulk Transfer Hub endpoints (§21)", () => {
     expect(url(3)).toMatch(/\/staff\/bulk-transfers\/groups\/\?scheduled=true&search=Sal$/);
     expect(url(4)).toMatch(/\/staff\/bulk-transfers\/groups\/12\/$/);
   });
-});
 
-describe("scheduleText", () => {
-  const base = { schedule_type: "recurring" as const, frequency: "monthly" as const, schedule_end_type: "until_cancelled" as const, schedule_end_date: null, schedule_max_occurrences: null, occurrences_run: 4 };
-  it("describes every kind of schedule", () => {
-    expect(scheduleText({ ...base, schedule_type: "" })).toBe("No schedule");
-    expect(scheduleText({ ...base, schedule_type: "one_time" })).toBe("Once");
-    expect(scheduleText(base)).toBe("Monthly, until cancelled");
-    expect(scheduleText({ ...base, frequency: "weekly", schedule_end_type: "after_count", schedule_max_occurrences: 12 })).toBe("Weekly, 4 of 12 runs");
+  it("schedules list and detail (§21.6, §21.7), and runs of one schedule", async () => {
+    await listBulkSchedules({ status: "active", type: "recurring", user_email: "payer", page: 1 });
+    await getBulkSchedule(7);
+    await listBulkRuns({ schedule: 7 });
+    expect(url(0)).toMatch(/\/staff\/bulk-transfers\/schedules\/\?status=active&type=recurring&user_email=payer&page=1$/);
+    expect(url(1)).toMatch(/\/staff\/bulk-transfers\/schedules\/7\/$/);
+    expect(url(2)).toMatch(/\/staff\/bulk-transfers\/runs\/\?schedule=7$/);
   });
 });
 
@@ -106,7 +105,8 @@ const bulk = (items: Partial<BulkSummary["items"]> = {}, byStatus: BulkSummary["
   runs_by_status: byStatus,
   runs_by_trigger: { manual: 6, scheduled: 4 },
   items: { completed: 100, pending: 0, failed: 0, amount_completed: 1e6, ...items },
-  groups: { total: 20, scheduled_active: 5, owners: 9 },
+  groups: { total: 20, with_active_schedule: 5, owners: 9 },
+  schedules: { active: 7, one_time: 2, recurring: 5, due_next_24h: 1 },
 });
 
 describe("bulkChecks", () => {
@@ -126,30 +126,39 @@ describe("bulkChecks", () => {
     expect(show).toHaveBeenCalledWith("failed");
   });
 
+  it("counts active scheduled payments and opens the schedules list", () => {
+    const showSchedules = vi.fn();
+    const sched = bulkChecks(bulk(), () => {}, showSchedules).find((c) => c.key === "scheduled")!;
+    expect(sched.title).toBe("7 scheduled payments active");
+    expect(sched.detail).toMatch(/5 recurring, 2 one-time, 1 due in the next 24 hours, across 5 groups/);
+    sched.onClick?.();
+    expect(showSchedules).toHaveBeenCalled();
+  });
+
   it("warns (not bad) for a small failure rate", () => {
     expect(bulkChecks(bulk({ completed: 99, failed: 1 }), () => {}).find((c) => c.key === "failed_items")?.status).toBe("warn");
   });
 });
 
-describe("several scheduled payments per group (Dec 2026)", () => {
+describe("scheduled payments (§21.6)", () => {
   const sched = (over: Partial<BulkSchedule> = {}): BulkSchedule => ({
-    id: 7, group: 12, group_name: "Staff salaries", type: "recurring", frequency: "monthly", start_at: "2027-01-25T09:00:00+01:00",
-    end_type: "after_count", end_date: null, max_occurrences: 6, remaining_occurrences: 4, narration: "", status: "active",
-    next_run_at: "2027-03-25T09:00:00+01:00", occurrences_run: 2, recipients: [], amount_total: 270000, last_run: null,
-    created_at: "2027-01-10T14:00:00+01:00", cancelled_at: null, ...over,
+    id: 7, created_at: "2026-11-20T10:00:00+01:00", status: "active", schedule_type: "recurring", frequency: "monthly",
+    start_at: "2026-11-25T09:00:00+01:00", end_type: "after_count", end_date: null, max_occurrences: 6, occurrences_run: 2,
+    next_run_at: "2027-01-25T09:00:00+01:00", cancelled_at: null, narration: "", user_id: 1203, user_email: "payer@example.com",
+    user_name: "Bola Ade", group_id: 12, group_name: "Salaries", recipient_count: 3, amount_total: 270000,
+    last_run_id: 90, last_run_status: "failed", last_run_failure_reason: "Insufficient balance", ...over,
   });
 
   it("describes each schedule", () => {
     expect(bulkScheduleText(sched())).toBe("Monthly, 2 of 6 payments");
     expect(bulkScheduleText(sched({ frequency: "weekly", end_type: "on_date", end_date: "2027-06-30" }))).toBe("Weekly, until 2027-06-30");
     expect(bulkScheduleText(sched({ end_type: "until_cancelled" }))).toBe("Monthly, until cancelled");
-    expect(bulkScheduleText(sched({ type: "one_time", frequency: null }))).toMatch(/^Once on /);
+    expect(bulkScheduleText(sched({ schedule_type: "one_time", frequency: "", end_type: "" }))).toMatch(/^Once on /);
   });
 
-  it("summarises a group by its active schedules, or the older single schedule", () => {
-    const base = { id: 12, name: "Salaries", created_at: "", user_id: 1, user_email: "", user_name: "", active_members: 3, run_count: 0, last_run_at: null } as BulkGroup;
-    expect(groupScheduleSummary({ ...base, active_schedules: 2 })).toEqual({ text: "2 active schedules", on: true });
-    expect(groupScheduleSummary({ ...base, active_schedules: 0 })).toEqual({ text: "No active schedules", on: false });
-    expect(groupScheduleSummary({ ...base, schedule_type: "recurring", frequency: "monthly", schedule_end_type: "until_cancelled", schedule_active: true })).toEqual({ text: "Monthly, until cancelled", on: true });
+  it("summarises a group by its active schedules", () => {
+    expect(groupScheduleSummary({ active_schedules: 2 })).toEqual({ text: "2 active schedules", on: true });
+    expect(groupScheduleSummary({ active_schedules: 1 })).toEqual({ text: "1 active schedule", on: true });
+    expect(groupScheduleSummary({ active_schedules: 0 })).toEqual({ text: "No active schedules", on: false });
   });
 });

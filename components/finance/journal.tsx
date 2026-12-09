@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Tag, type Column } from "@/components/ui/kit";
-import { formatDateTime, formatMoney, labelize } from "@/lib/format";
+import { formatDateTime, formatMoney, labelize, toNumber } from "@/lib/format";
 import type { JournalEntry } from "@/lib/staffApi";
 
 const money = (key: keyof JournalEntry, header: string): Column<JournalEntry> => ({
@@ -82,3 +82,20 @@ export const interswitchColumns: Column<JournalEntry>[] = [
   },
   money("net_profit", "Net profit"),
 ];
+
+/**
+ * The provider's own figure for its charge. On a bank transfer we book 9PSB's fixed
+ * ₦10.75 (cost source `fixed`); a different reported figure raises a fee_mismatch exception.
+ */
+export function ReportedFee({ entry }: { entry: Pick<JournalEntry, "reported_provider_fee" | "provider_cost" | "provider_cost_source"> }) {
+  const reported = entry.reported_provider_fee;
+  if (reported === null || reported === undefined) return <span className="text-outline">Not reported</span>;
+  const differs = Math.abs((toNumber(reported) ?? 0) - (toNumber(entry.provider_cost) ?? 0)) >= 0.01;
+  return differs ? (
+    <span className="text-[#B26A00] font-bold" title={`We booked ${formatMoney(entry.provider_cost)} (${entry.provider_cost_source})`}>
+      {formatMoney(reported)} <span className="font-normal text-[11px]">≠ {formatMoney(entry.provider_cost)} booked</span>
+    </span>
+  ) : (
+    <span>{formatMoney(reported)}</span>
+  );
+}

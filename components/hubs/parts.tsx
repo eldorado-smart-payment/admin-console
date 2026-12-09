@@ -47,7 +47,7 @@ export function HeadlineCards({ row, providerLabel = "Provider fee", extra }: {
       <StatCard
         label="Eldorado commission"
         value={formatMoney(row.eldorado_commission)}
-        sub={`Fees ${formatMoney(row.eldorado_fee)} · commission ${formatMoney(row.provider_commission)}`}
+        sub={`Our share of fees ${formatMoney(row.eldorado_fee)} · provider commission ${formatMoney(row.provider_commission)}`}
       />
       <StatCard
         label="Net profit"
@@ -91,7 +91,7 @@ const money = (key: keyof EconomicsRow, header: string, bold = false): Column<Ro
 });
 
 /** Columns for economics rows; `dim` is the row's own label field (provider, biller_type, card_type, route…). */
-export function economicsColumns(dim: string, dimLabel: string, opts: { stampDuty?: boolean; cashback?: boolean; agent?: boolean } = {}): Column<Row>[] {
+export function economicsColumns(dim: string, dimLabel: string, opts: { stampDuty?: boolean; cashback?: boolean; agent?: boolean; remittance?: boolean } = {}): Column<Row>[] {
   return [
     {
       key: dim,
@@ -105,9 +105,11 @@ export function economicsColumns(dim: string, dimLabel: string, opts: { stampDut
     { key: "count", header: "Count", align: "right", className: "tabular-nums", render: (r) => formatCount(r.count) },
     money("amount", "Value"),
     money("customer_paid", "Customer paid"),
-    money("eldorado_fee", "Our fee"),
+    money("customer_fee", "Fee charged"),
+    money("provider_fee", "Provider's part"),
+    money("eldorado_fee", "Our share"),
     money("provider_commission", "Provider commission"),
-    money("provider_fee", "Provider fee"),
+    ...(opts.remittance ? [money("remittance_due", "Owed to us")] : []),
     ...(opts.stampDuty ? [money("stamp_duty", "Stamp duty")] : []),
     ...(opts.cashback ? [money("cashback_cost", "Cashback")] : []),
     ...(opts.agent ? [money("agent_commission", "Agent commission")] : []),

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { Chips, StackBar } from "@/components/hubs/parts";
-import { ITEM_COLORS, RunStatus, groupHref } from "@/components/hubs/bulk";
+import { ITEM_COLORS, RunStatus, groupHref, scheduleHref } from "@/components/hubs/bulk";
 import { Icon } from "@/components/ui/Icon";
 import { Alert, DataTable, DetailGrid, Loading, PageHeader, Panel, StatCard, Tag, btnSecondary, type Column } from "@/components/ui/kit";
 import { formatCount, formatDateTime, formatMoney, toNumber } from "@/lib/format";
@@ -75,14 +75,14 @@ export default function BulkRunPage() {
   const providerFees = r.items.reduce((s, i) => s + n(i.provider_fee), 0);
   // A reversed transfer was sent, then returned; its money (charges included) is refunded like a failure.
   const reversed = r.items.filter((i) => i.status === "reversed").length;
-  const neverStarted = r.status === "failed" && n(r.member_count) === 0 && r.items.length === 0;
+  const neverStarted = r.trigger === "scheduled" && r.status === "failed" && r.items.length === 0;
 
   return (
     <>
       <PageHeader
         crumbs={["Hubs", "Bulk Transfer Hub", `Run #${r.id}`]}
         title={<span className="flex flex-wrap items-center gap-2">{r.group_name || "Bulk transfer"} <RunStatus status={r.status} /></span>}
-        description={`Run #${r.id} · ${r.trigger === "scheduled" ? `Scheduled payment${r.schedule ? ` #${r.schedule}` : ""}` : "Paid now"} · started ${formatDateTime(r.created_at)}`}
+        description={`Run #${r.id} · ${r.trigger === "scheduled" ? `Scheduled payment${r.schedule_id ? ` #${r.schedule_id}` : ""}` : "Paid now"} · started ${formatDateTime(r.created_at)}`}
         actions={
           <button className={btnSecondary} onClick={() => router.back()}>
             <Icon name="arrow_back" className="text-[16px]" /> Back
@@ -120,6 +120,10 @@ export default function BulkRunPage() {
             { label: "Customer", value: <Link className="text-secondary font-bold hover:underline" href={`/users/${r.user_id}`}>{r.user_name || r.user_email}</Link> },
             { label: "Email", value: r.user_email },
             { label: "Group", value: r.group_id ? <Link className="text-secondary font-bold hover:underline" href={groupHref(r.group_id)}>{r.group_name || `#${r.group_id}`}</Link> : "—" },
+            {
+              label: "Scheduled payment",
+              value: r.schedule_id ? <Link className="text-secondary font-bold hover:underline" href={scheduleHref(r.schedule_id)}>#{r.schedule_id}</Link> : "—",
+            },
             { label: "Scheduled for", value: r.scheduled_for ? formatDateTime(r.scheduled_for) : "—" },
             { label: "Started", value: formatDateTime(r.created_at) },
             { label: "Finished", value: r.completed_at ? formatDateTime(r.completed_at) : "Still processing" },

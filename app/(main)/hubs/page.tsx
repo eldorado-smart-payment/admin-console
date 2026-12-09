@@ -74,7 +74,7 @@ export default function HubsOverviewPage() {
 
           <Panel title="By product">
             <DataTable
-              columns={economicsColumns("product", "Product", { stampDuty: true, cashback: true, agent: true })}
+              columns={economicsColumns("product", "Product", { stampDuty: true, cashback: true, agent: true, remittance: true })}
               rows={data.by_product}
               rowKey={(r) => r.product}
               empty="No activity in this period."

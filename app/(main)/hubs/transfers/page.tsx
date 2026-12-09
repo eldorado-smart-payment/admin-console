@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { DateRangeFields, PeriodNote } from "@/components/finance/Report";
-import { RefCell } from "@/components/finance/journal";
+import { RefCell, ReportedFee } from "@/components/finance/journal";
+import { Remittance } from "@/components/finance/remittance";
 import { ProviderExceptions } from "@/components/hubs/ProviderExceptions";
 import {
   HeadlineCards, PendingFailedNote, Segments, UnknownFeeNote, economicsColumns, getEconomicsOrNull,
@@ -20,7 +21,7 @@ import {
 } from "@/lib/staffApi";
 import { useApi, useFilters } from "@/lib/useApi";
 
-type View = "overview" | "interbank" | "p2p" | "ninepsb" | "exceptions";
+type View = "overview" | "interbank" | "p2p" | "remittance" | "ninepsb" | "exceptions";
 
 export default function TransfersHubPage() {
   const { filters, set, reset } = useFilters({ ...monthToDate() });
@@ -33,7 +34,7 @@ export default function TransfersHubPage() {
       <PageHeader
         crumbs={["Hubs", "Transfers Hub"]}
         title="Transfers Hub (9PSB)"
-        description="Interbank and P2P transfers. Customer paid = amount + our fee + stamp duty, e.g. ₦10,000 + ₦20 + ₦50 = ₦10,070."
+        description="Interbank and P2P transfers. Each bank transfer's ₦20 fee is 9PSB's ₦10.75 + our ₦9.25, which 9PSB remits to us. Stamp duty of ₦50 applies from ₦10,000: ₦10,000 + ₦20 + ₦50 = ₦10,070."
       />
       <FilterBar onReset={reset}>
         <DateRangeFields from={filters.from} to={filters.to} onChange={(k, v) => set(k, v)} />
@@ -49,7 +50,21 @@ export default function TransfersHubPage() {
         <>
           <HeadlineCards row={t.totals} providerLabel="9PSB fee" />
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <StatCard label="Stamp duty" value={formatMoney(t.totals.stamp_duty)} sub="Collected for government, not earned" />
+            <StatCard
+              label="Fees charged"
+              value={formatMoney(t.totals.customer_fee)}
+              sub={`9PSB ${formatMoney(t.totals.provider_fee)} · ours ${formatMoney(t.totals.eldorado_fee)}`}
+            />
+            <StatCard
+              label="Owed to us by 9PSB"
+              value={formatMoney(t.totals.remittance_due)}
+              sub={
+                <button type="button" className="text-secondary font-bold hover:underline" onClick={() => setView("remittance")}>
+                  Check what arrived →
+                </button>
+              }
+            />
+            <StatCard label="Stamp duty" value={formatMoney(t.totals.stamp_duty)} sub="Taken by 9PSB for the government, not ours" />
             <StatCard label="Agent commission" value={formatMoney(t.totals.agent_commission)} sub="Paid to POS agents" />
           </div>
           <UnknownFeeNote row={t.totals} />
@@ -65,6 +80,7 @@ export default function TransfersHubPage() {
           { value: "overview", label: "Interbank vs P2P" },
           { value: "interbank", label: "Interbank transfers" },
           { value: "p2p", label: "P2P transfers" },
+          { value: "remittance", label: "Remittance" },
           { value: "ninepsb", label: "9PSB balance & statement" },
           { value: "exceptions", label: "Exceptions" },
         ]}
@@ -75,7 +91,7 @@ export default function TransfersHubPage() {
           <>
             <Panel title="Interbank vs P2P">
               <DataTable
-                columns={economicsColumns("kind", "Type", { stampDuty: true, agent: true })}
+                columns={economicsColumns("kind", "Type", { stampDuty: true, agent: true, remittance: true })}
                 rows={[
                   { ...t.interbank.totals, kind: "Interbank" },
                   { ...t.p2p.totals, kind: "P2P" },
@@ -89,7 +105,7 @@ export default function TransfersHubPage() {
                 <b>9PSB</b>: the money moved at 9PSB, so there is a provider fee. <b>Internal ledger</b>: both customers are ours and only our books changed, so there is no provider fee.
               </p>
               <DataTable
-                columns={economicsColumns("route", "Route", { stampDuty: true })}
+                columns={economicsColumns("route", "Route", { stampDuty: true, remittance: true })}
                 rows={t.p2p.by_route}
                 rowKey={(r) => r.route}
                 empty="No P2P transfers in this period."
@@ -102,6 +118,7 @@ export default function TransfersHubPage() {
 
       {view === "interbank" && <Transfers dates={filters} channel="interbank_transfer" />}
       {view === "p2p" && <Transfers dates={filters} channel="p2p" />}
+      {view === "remittance" && <Remittance range={filters} />}
       {view === "ninepsb" && <NinePsb />}
       {view === "exceptions" && <ProviderExceptions provider="9psb" />}
     </>
@@ -122,8 +139,22 @@ const transferColumns: Column<JournalEntry>[] = [
   { key: "user_email", header: "Customer", render: (e) => e.user_email ?? "—" },
   money("gross_amount", "Amount"),
   money("customer_paid", "Customer paid"),
-  money("customer_fee", "Our fee"),
-  money("provider_cost", "9PSB fee"),
+  money("customer_fee", "Fee"),
+  {
+    key: "provider_cost",
+    header: "9PSB's part",
+    align: "right",
+    className: "tabular-nums whitespace-nowrap",
+    render: (e) => (
+      <div>
+        <p>{formatMoney(e.provider_cost)}</p>
+        {e.reported_provider_fee != null && Math.abs(Number(e.reported_provider_fee) - Number(e.provider_cost)) >= 0.01 && (
+          <p className="text-[10px]"><ReportedFee entry={e} /></p>
+        )}
+      </div>
+    ),
+  },
+  money("eldorado_fee", "Our share"),
   money("stamp_duty", "Stamp duty"),
   money("agent_commission", "Agent comm."),
   money("net_profit", "Net profit", true),

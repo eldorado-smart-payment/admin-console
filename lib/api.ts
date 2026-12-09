@@ -304,7 +304,13 @@ export type TransactionCharge = { transaction_id: string; charge_type: string; a
 export type TransactionEntry = {
   transaction_id: string;
   amount: number;
+  /** The whole fee: provider_fee + eldorado_fee (bank transfer: ₦20). */
   fee: number;
+  /** The provider's part of the fee (bank transfer: 9PSB's ₦10.75; card top-up: Interswitch's charge once confirmed; else 0). */
+  provider_fee?: number | null;
+  /** Eldorado's part of the fee (bank transfer: ₦9.25). */
+  eldorado_fee?: number | null;
+  /** amount + fee + stamp_duty. */
   total_amount: number;
   /** Stamp duty on the transfer (₦50 from ₦10,000), part of `total_amount`. */
   stamp_duty?: number | null;

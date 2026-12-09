@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { ExceptionModal } from "@/components/finance/ExceptionModal";
+import { ReportedFee } from "@/components/finance/journal";
 import { Icon } from "@/components/ui/Icon";
 import { Alert, DataTable, DetailGrid, JsonBlock, Loading, PageHeader, Panel, Tag, btnSecondary } from "@/components/ui/kit";
 import { formatDateTime, formatMoney, labelize } from "@/lib/format";
@@ -61,6 +62,11 @@ export default function JournalEntryPage() {
             { label: "Gross amount", value: formatMoney(e.gross_amount) },
             { label: "Customer fee", value: formatMoney(e.customer_fee) },
             { label: "Provider cost", value: `${formatMoney(e.provider_cost)} (${e.provider_cost_source})` },
+            ...(e.eldorado_fee !== undefined ? [{ label: "Our share of the fee", value: formatMoney(e.eldorado_fee) }] : []),
+            ...(e.remittance_due !== undefined ? [{ label: "Owed to us by the provider", value: formatMoney(e.remittance_due) }] : []),
+            ...(e.reported_provider_fee !== undefined
+              ? [{ label: "Provider's own figure", value: <ReportedFee entry={e} /> }]
+              : []),
             { label: "Scheduled cost", value: formatMoney(e.scheduled_cost) },
             { label: "Provider commission", value: formatMoney(e.provider_commission) },
             { label: "Stamp duty", value: formatMoney(e.stamp_duty) },

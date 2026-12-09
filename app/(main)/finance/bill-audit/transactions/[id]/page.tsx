@@ -62,6 +62,9 @@ export default function BillPaymentAuditPage() {
             { label: "Bill amount", value: formatMoney(e.gross_amount) },
             { label: "Customer fee", value: formatMoney(e.customer_fee) },
             { label: "Provider commission", value: formatMoney(e.provider_commission) },
+            ...(e.remittance_due !== undefined
+              ? [{ label: "Owed to us by the provider", value: <span title="Flutterwave settles the bill commission to us">{formatMoney(e.remittance_due)}</span> }]
+              : []),
             { label: "Provider cost", value: `${formatMoney(e.provider_cost)} (${e.provider_cost_source})` },
             { label: "Cashback used", value: formatMoney(e.cashback_used) },
             { label: "Cashback cost", value: formatMoney(e.cashback_cost) },

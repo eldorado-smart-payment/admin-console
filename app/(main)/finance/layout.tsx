@@ -31,6 +31,7 @@ const GROUPS: Group[] = [
     icon: "rule",
     items: [
       { href: "/finance/settlements", label: "Settlements" },
+      { href: "/finance/remittance", label: "9PSB remittance" },
       { href: "/finance/exceptions", label: "Exceptions" },
       { href: "/finance/ninepsb", label: "9PSB live" },
       { href: "/finance/journal", label: "Journal" },
