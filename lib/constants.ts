@@ -12,6 +12,7 @@ export const NAV_ITEMS = [
   { label: "Users", icon: "group", href: "/users" },
   { label: "Account Migration", icon: "move_up", href: "/migrations" },
   { label: "Notifications", icon: "notifications", href: "/notifications" },
+  { label: "Ads Banners", icon: "view_carousel", href: "/ads" },
   { label: "Compliance", icon: "gavel", href: "/kyc" },
   { label: "Account Tiers", icon: "workspace_premium", href: "/tiers" },
   { label: "Webhooks", icon: "webhook", href: "/webhooks" },

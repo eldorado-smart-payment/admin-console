@@ -33,6 +33,7 @@ const APP_INFO: Record<string, { label: string; description: string; icon: strin
   invoice: { label: "Invoices", icon: "request_quote", description: "Invoices and invoice payments." },
   webhooks: { label: "Webhooks", icon: "webhook", description: "Incoming provider webhook records." },
   contacts: { label: "Contacts", icon: "contacts", description: "Saved beneficiaries and contacts." },
+  ads: { label: "Ads banners", icon: "view_carousel", description: "Banner categories and the promotional banners shown in the app." },
   misc: { label: "Notifications & audit log", icon: "campaign", description: "Email broadcasts, notifications and the staff audit log." },
   config: { label: "Configuration", icon: "tune", description: "Dashboard-editable settings and the provider status page." },
 };
