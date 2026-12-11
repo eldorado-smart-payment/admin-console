@@ -5,6 +5,7 @@ export const NAV_ITEMS = [
   { label: "Bill Hub", icon: "payments", href: "/bill-payments" },
   { label: "Finance Audit", icon: "query_stats", href: "/finance" },
   { label: "Hubs", icon: "hub", href: "/hubs" },
+  { label: "Virtual Cards", icon: "credit_card", href: "/cards" },
   { label: "Banks", icon: "account_balance", href: "/banks" },
   { label: "Configuration", icon: "tune", href: "/config" },
   { label: "Providers", icon: "lan", href: "/providers" },

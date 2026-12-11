@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-const protectedRoutes = ["/dashboard", "/transactions", "/kyc", "/admin", "/bill-payments", "/finance", "/banks", "/config", "/providers", "/notifications", "/hubs", "/tiers", "/migrations", "/ads"];
+const protectedRoutes = ["/dashboard", "/transactions", "/kyc", "/admin", "/bill-payments", "/finance", "/banks", "/config", "/providers", "/notifications", "/hubs", "/tiers", "/migrations", "/ads", "/cards"];
 
 export function middleware(request: NextRequest) {
   const token = request.cookies.get("auth_token")?.value;

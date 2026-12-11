@@ -28,7 +28,7 @@ const APP_INFO: Record<string, { label: string; description: string; icon: strin
   bulk_transfer: { label: "Bulk transfers", icon: "groups", description: "Customers' transfer groups and bulk transfer runs (Bulk Transfer Hub)." },
   bill_payment: { label: "Bill payments", icon: "payments", description: "Airtime, data, electricity and other bill payments." },
   kyc: { label: "KYC & tiers", icon: "verified_user", description: "Customer identity verification, tier upgrades and account tiers." },
-  cards: { label: "Cards", icon: "credit_card", description: "Card funding and card records." },
+  cards: { label: "Cards", icon: "credit_card", description: "Virtual cards (freeze, block), cardholders, card products, pricing settings and card payments." },
   business: { label: "Business", icon: "store", description: "Business accounts." },
   invoice: { label: "Invoices", icon: "request_quote", description: "Invoices and invoice payments." },
   webhooks: { label: "Webhooks", icon: "webhook", description: "Incoming provider webhook records." },
