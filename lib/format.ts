@@ -78,3 +78,15 @@ export function toQuery(params: Record<string, unknown> | undefined): string {
 export function errorMessage(err: unknown, fallback = "Something went wrong"): string {
   return err instanceof Error && err.message ? err.message : fallback;
 }
+
+/** Money in any currency, e.g. "₦1,500.00" or "$5.00"; "—" when missing. */
+export function formatCurrency(value: unknown, currency: string | null | undefined = "NGN"): string {
+  const n = toNumber(value);
+  if (n === null) return "—";
+  const cur = (currency || "NGN").toUpperCase();
+  try {
+    return new Intl.NumberFormat(cur === "NGN" ? "en-NG" : "en-US", { style: "currency", currency: cur }).format(n);
+  } catch {
+    return `${cur} ${n.toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  }
+}
