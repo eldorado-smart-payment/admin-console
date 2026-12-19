@@ -5,13 +5,15 @@ import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { CardActionModal, CardStateTag, CustomerCell, NoAccess, TestTag, forbidden, paymentColumns } from "@/components/cards/parts";
 import { Chips } from "@/components/hubs/parts";
+import { ReasonModal } from "@/components/support/parts";
 import { Icon } from "@/components/ui/Icon";
 import {
-  Alert, DataTable, DetailGrid, JsonBlock, Loading, NoticeBar, PageHeader, Pager, Panel, Tag, btnDanger, btnSecondary, type Column, type Notice,
+  Alert, DataTable, DetailGrid, Field, JsonBlock, Loading, NoticeBar, PageHeader, Pager, Panel, Tag, btnDanger, btnSecondary, inputCls, type Column, type Notice,
 } from "@/components/ui/kit";
-import { formatCount, formatDateTime } from "@/lib/format";
+import { ApiError } from "@/lib/api";
+import { errorMessage, formatCount, formatDateTime } from "@/lib/format";
 import {
-  CARD_TXN_TYPES, cardActions, formatCardMoney, getCard, listCardTransactions, type CardAction, type CardTransaction,
+  CARD_TXN_TYPES, cardActions, deleteCard, formatCardMoney, getCard, listCardTransactions, resetCardFailures, wipeCard, type CardAction, type CardTransaction,
 } from "@/lib/cardsApi";
 import { useApi, useFilters } from "@/lib/useApi";
 
@@ -22,12 +24,31 @@ const ACTION_BUTTON: Record<CardAction, { label: string; icon: string }> = {
   unblock: { label: "Unblock", icon: "lock_open" },
 };
 
+/** Actions from staff_admin_parity_api_contract.md §5. */
+type RecordAction = "reset-failures" | "delete" | "wipe";
+
+/** Why the issuer or the server refused to delete a card, in plain words. */
+function deleteFailure(err: unknown): string {
+  if (err instanceof ApiError && err.status === 409) {
+    const errors = err.body?.errors;
+    if (errors && typeof errors === "object" && "available_balance" in errors) {
+      return `The card still holds money (${String((errors as Record<string, unknown>).available_balance)}). Withdraw it to the customer first.`;
+    }
+    return err.message || "A card payment is still processing. Try again once it finishes.";
+  }
+  if (err instanceof ApiError && err.status === 502) return `The issuer refused or couldn't be reached, so nothing changed. ${err.message}`.trim();
+  if (err instanceof ApiError && (err.status === 401 || err.status === 403)) return "You don't have permission to delete cards.";
+  return errorMessage(err, "Couldn't delete the card");
+}
+
 export default function CardDetailPage() {
   const id = decodeURIComponent(useParams<{ cardId: string }>()?.cardId ?? "");
   const router = useRouter();
   const [live, setLive] = useState(false);
   const card = useApi(() => getCard(id, live), `card:${id}:${live}`);
   const [action, setAction] = useState<CardAction | null>(null);
+  const [recordAction, setRecordAction] = useState<RecordAction | null>(null);
+  const [confirmId, setConfirmId] = useState("");
   const [notice, setNotice] = useState<Notice>(null);
   const c = card.data;
 
@@ -57,6 +78,20 @@ export default function CardDetailPage() {
                 <Icon name={ACTION_BUTTON[a].icon} className="text-[16px]" /> {ACTION_BUTTON[a].label}
               </button>
             ))}
+            {c.state !== "deleted" && (c.failure_count ?? 0) > 0 && (
+              <button className={btnSecondary} onClick={() => setRecordAction("reset-failures")}>
+                <Icon name="restart_alt" className="text-[16px]" /> Reset failures
+              </button>
+            )}
+            {c.state !== "deleted" ? (
+              <button className={btnDanger} onClick={() => setRecordAction("delete")}>
+                <Icon name="delete" className="text-[16px]" /> Delete card
+              </button>
+            ) : (
+              <button className={btnDanger} onClick={() => setRecordAction("wipe")} title="Owner or superadmin only">
+                <Icon name="delete_forever" className="text-[16px]" /> Erase record
+              </button>
+            )}
             <button className={btnSecondary} onClick={() => (live ? card.reload() : setLive(true))} disabled={card.loading}>
               <Icon name="sync" className="text-[16px]" /> {card.loading && live ? "Asking the issuer…" : "Check balance with issuer"}
             </button>
@@ -133,6 +168,65 @@ export default function CardDetailPage() {
           {c.billing_address !== undefined && <Panel title="Billing address"><JsonBlock value={c.billing_address} /></Panel>}
           {c.appearance !== undefined && <Panel title="Appearance"><JsonBlock value={c.appearance} /></Panel>}
         </div>
+      )}
+
+      {recordAction && (
+        <ReasonModal
+          title={`${recordAction === "reset-failures" ? "Reset failures on" : recordAction === "delete" ? "Delete" : "Erase"} ${c.masked_number ?? c.card_id}`}
+          button={recordAction === "reset-failures" ? "Reset failures" : recordAction === "delete" ? "Delete card" : "Erase for good"}
+          danger={recordAction !== "reset-failures"}
+          ready={recordAction !== "wipe" || confirmId.trim() === c.card_id}
+          effect={
+            recordAction === "reset-failures" ? (
+              <p>Sets the failed-transaction count ({formatCount(c.failure_count ?? 0)}) back to 0. It doesn&apos;t unblock the card; use Unblock for that.</p>
+            ) : recordAction === "delete" ? (
+              <p>Deletes the card at the issuer and marks it deleted. The customer is notified and can&apos;t use it again. A card that still holds money can&apos;t be deleted.</p>
+            ) : (
+              <>
+                <p>Erases this deleted card&apos;s record and its transaction history for good. Only the owner or the superadmin can do this.</p>
+                <p>Cards with card payments can&apos;t be erased: those stay as financial records.</p>
+              </>
+            )
+          }
+          failure={
+            recordAction === "delete"
+              ? deleteFailure
+              : recordAction === "wipe"
+                ? (err) =>
+                    err instanceof ApiError && err.status === 409
+                      ? err.message || "Only a deleted card with no card payments can be erased."
+                      : err instanceof ApiError && (err.status === 401 || err.status === 403)
+                        ? "Only the owner or the superadmin can erase a card."
+                        : errorMessage(err, "Couldn't erase the card")
+                : undefined
+          }
+          onSubmit={async (reason) => {
+            if (recordAction === "reset-failures") return (await resetCardFailures(c.card_id, reason)).message || "Failures reset";
+            if (recordAction === "delete") return (await deleteCard(c.card_id, reason)).message || "Card deleted";
+            return (await wipeCard(c.card_id, reason, confirmId.trim())).message || "Card erased";
+          }}
+          onClose={() => {
+            setRecordAction(null);
+            setConfirmId("");
+          }}
+          onDone={(message) => {
+            const wiped = recordAction === "wipe";
+            setRecordAction(null);
+            setConfirmId("");
+            if (wiped) {
+              router.push("/cards/list");
+              return;
+            }
+            setNotice({ tone: "success", text: message });
+            card.reload();
+          }}
+        >
+          {recordAction === "wipe" && (
+            <Field label="Type the card id to confirm" hint={<span className="font-mono">{c.card_id}</span>}>
+              <input className={`${inputCls} font-mono`} value={confirmId} onChange={(e) => setConfirmId(e.target.value)} autoComplete="off" />
+            </Field>
+          )}
+        </ReasonModal>
       )}
 
       {action && (

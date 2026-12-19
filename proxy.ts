@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { ACCESS_COOKIE } from "@/lib/session";
 
-const protectedRoutes = ["/dashboard", "/transactions", "/kyc", "/admin", "/bill-payments", "/finance", "/banks", "/config", "/providers", "/notifications", "/hubs", "/tiers", "/migrations", "/ads", "/cards", "/business"];
+const protectedRoutes = ["/dashboard", "/transactions", "/kyc", "/admin", "/bill-payments", "/finance", "/banks", "/config", "/providers", "/notifications", "/hubs", "/tiers", "/migrations", "/ads", "/cards", "/business", "/support", "/users", "/webhooks"];
 
 export function proxy(request: NextRequest) {
   const token = request.cookies.get(ACCESS_COOKIE)?.value;

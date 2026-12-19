@@ -6,6 +6,7 @@ import { useState, useEffect, useCallback } from "react";
 import { API_BASE, fetchTransactionDetail, type TransactionEntry } from "@/lib/api";
 import { Icon } from "@/components/ui/Icon";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import { TransferFixes } from "@/components/support/TransferFixes";
 
 const PUSH_LIMIT = 5;
 
@@ -397,6 +398,12 @@ export default function TransactionDetailPage() {
           </div>
         )}
       </div>
+
+      {tx.type !== "credit" && !tx.parent_transaction_id && (
+        <div className="mt-4">
+          <TransferFixes transactionId={tx.transaction_id} onStatus={(status) => setTx({ ...tx, status })} />
+        </div>
+      )}
 
       <footer className="mt-6 border-t border-outline-variant pt-4 flex flex-col md:flex-row justify-between items-center gap-3">
         <p className="text-on-surface-variant text-body-sm">

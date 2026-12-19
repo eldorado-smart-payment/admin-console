@@ -1,16 +1,20 @@
 "use client";
 
 import { useState } from "react";
+import { ReasonModal } from "@/components/support/parts";
 import { Icon } from "@/components/ui/Icon";
 import {
-  DataTable, FilterBar, NoticeBar, PageHeader, Panel, SearchField, btnPrimary, type Column, type Notice,
+  DataTable, Field, FilterBar, NoticeBar, PageHeader, Panel, SearchField, btnLink, btnPrimary, inputCls, type Column, type Notice,
 } from "@/components/ui/kit";
 import { ApiError } from "@/lib/api";
 import { errorMessage } from "@/lib/format";
 import { listBanks, refreshBanks, type Bank } from "@/lib/staffApi";
+import { updateBank } from "@/lib/supportApi";
 import { useApi } from "@/lib/useApi";
 
-const columns: Column<Bank>[] = [
+const NAME_MAX = 100;
+
+const baseColumns: Column<Bank>[] = [
   {
     key: "name",
     header: "Bank",
@@ -37,6 +41,20 @@ export default function BanksPage() {
   const { data, loading, error, reload } = useApi(() => listBanks(search || undefined), `banks:${search}`);
   const [refreshing, setRefreshing] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
+  const [editing, setEditing] = useState<Bank | null>(null);
+  const columns: Column<Bank>[] = [
+    ...baseColumns,
+    {
+      key: "edit",
+      header: "",
+      align: "right",
+      render: (b) => (
+        <button className={btnLink} onClick={() => setEditing(b)}>
+          Edit
+        </button>
+      ),
+    },
+  ];
 
   const refresh = async () => {
     if (!window.confirm("Flush the cached bank list and resync it from 9PSB?")) return;
@@ -87,6 +105,64 @@ export default function BanksPage() {
       <Panel>
         <DataTable columns={columns} rows={data?.banks ?? []} rowKey={(b) => b.id} loading={loading} error={error} />
       </Panel>
+      {editing && (
+        <EditBank
+          bank={editing}
+          onClose={() => setEditing(null)}
+          onDone={(text) => {
+            setEditing(null);
+            setNotice({ tone: "success", text });
+            reload();
+          }}
+        />
+      )}
     </>
+  );
+}
+
+/** Display name and logo only: the codes come from 9PSB. */
+function EditBank({ bank, onClose, onDone }: { bank: Bank; onClose: () => void; onDone: (text: string) => void }) {
+  const [name, setName] = useState(bank.name);
+  const [logo, setLogo] = useState(bank.image_url ?? "");
+  const nameChanged = name.trim() !== bank.name;
+  const logoChanged = logo.trim() !== (bank.image_url ?? "");
+  const badLogo = logoChanged && !/^https:\/\/\S+$/.test(logo.trim());
+  return (
+    <ReasonModal
+      title={`Edit ${bank.name}`}
+      button="Save"
+      ready={!!name.trim() && (nameChanged || logoChanged) && !badLogo}
+      effect={
+        <p>
+          Changes what the app shows straight away. The bank and NIBSS codes come from 9PSB and can&apos;t be edited, and a later resync from 9PSB
+          may change the name back.
+        </p>
+      }
+      onSubmit={async (reason) => {
+        const res = await updateBank(bank.id, {
+          ...(nameChanged ? { name: name.trim() } : {}),
+          ...(logoChanged ? { image_url: logo.trim() } : {}),
+          reason,
+        });
+        return res.message || "Bank updated";
+      }}
+      onClose={onClose}
+      onDone={onDone}
+    >
+      <Field label="Name" hint={`${name.length}/${NAME_MAX}`}>
+        <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} maxLength={NAME_MAX} />
+      </Field>
+      <Field label="Logo address" hint={badLogo ? <span className="text-error">Use an https:// address.</span> : "An https:// image address."}>
+        <div className="flex items-center gap-2">
+          {/^https:\/\//.test(logo.trim()) ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={logo.trim()} alt="" className="w-8 h-8 rounded object-contain border border-outline-variant" />
+          ) : (
+            <span className="w-8 h-8 rounded bg-surface-container shrink-0" />
+          )}
+          <input className={inputCls} value={logo} onChange={(e) => setLogo(e.target.value)} placeholder="https://" />
+        </div>
+      </Field>
+    </ReasonModal>
   );
 }

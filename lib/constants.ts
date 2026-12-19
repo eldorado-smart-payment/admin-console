@@ -18,7 +18,7 @@ export const NAV_ITEMS = [
   { label: "Compliance", icon: "gavel", href: "/kyc" },
   { label: "Account Tiers", icon: "workspace_premium", href: "/tiers" },
   { label: "Webhooks", icon: "webhook", href: "/webhooks" },
-  { label: "Support", icon: "help_center", href: "#" },
+  { label: "Support", icon: "help_center", href: "/support" },
 ] as const;
 
 export const BOTTOM_NAV_ITEMS = [

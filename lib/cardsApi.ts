@@ -178,6 +178,13 @@ export const CARD_ACTIONS = ["freeze", "unfreeze", "block", "unblock"] as const;
 export type CardAction = (typeof CARD_ACTIONS)[number];
 export const changeCard = (id: string, action: CardAction, reason: string) => send<CardDetail>("POST", `${CARDS}${seg(id)}/${action}/`, { reason });
 
+/** Sets the failed-transaction count to 0. It doesn't unblock the card. */
+export const resetCardFailures = (id: string, reason: string) => send<CardDetail>("POST", `${CARDS}${seg(id)}/reset-failures/`, { reason });
+/** Deletes the card at the issuer. Refused (409) while a payment is processing or the card holds money. */
+export const deleteCard = (id: string, reason: string) => send<CardDetail>("POST", `${CARDS}${seg(id)}/delete/`, { reason });
+/** Owner or superadmin only: erases a deleted card's record and history. `confirm` must be the card id. */
+export const wipeCard = (id: string, reason: string, confirm: string) => send<null>("POST", `${CARDS}${seg(id)}/wipe/`, { reason, confirm });
+
 export const getCardSettings = () => get<CardSetting[]>(`${CARDS}settings/`);
 /** All-or-nothing; `null` resets a key to its default. */
 export const updateCardSettings = (values: Record<string, string | null>) => send<CardSetting[]>("PATCH", `${CARDS}settings/`, { values });

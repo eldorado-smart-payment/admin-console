@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { API_BASE, fetchUserDetail, fetchUserLedger, reconcileUserWallet, sendMailToUser, updateUserRestriction, downloadUserTransactionStatement, type UserDetail as UserDetailType, type LedgerEntry, type StatementFileFormat } from "@/lib/api";
 import { Icon } from "@/components/ui/Icon";
 import { CustomerTierPanel } from "@/components/tiers/CustomerTier";
+import { CustomerActivity, CustomerSupportActions } from "@/components/support/CustomerSupport";
 
 const statusStyles: Record<string, string> = {
   active: "bg-[#E8F5E9] text-[#2E7D32]",
@@ -99,15 +100,19 @@ export default function UserDetailPage() {
 
   const userId = params?.id as string;
 
+  const [userTick, setUserTick] = useState(0);
+  const reloadUser = () => setUserTick((t) => t + 1);
+
   useEffect(() => {
     if (!userId) return;
-    setLoading(true);
+    // A reload after an edit keeps the page on screen; only the first load shows the spinner.
+    if (userTick === 0) setLoading(true);
     setError(null);
     fetchUserDetail(userId)
       .then((res) => setUser(res.data))
       .catch((err) => setError(err instanceof Error ? err.message : "Failed to load user"))
       .finally(() => setLoading(false));
-  }, [userId]);
+  }, [userId, userTick]);
 
   useEffect(() => {
     if (!userId) return;
@@ -433,6 +438,8 @@ export default function UserDetailPage() {
           </SectionCard>
 
           <CustomerTierPanel userId={user.id} />
+
+          <CustomerActivity userId={user.id} />
         </div>
 
         <div className="lg:col-span-4 space-y-6">
@@ -480,6 +487,10 @@ export default function UserDetailPage() {
                 Export Statement
               </button>
             </div>
+          </SectionCard>
+
+          <SectionCard title="Support" icon="support_agent">
+            <CustomerSupportActions userId={user.id} name={user.name} email={user.email} phone={user.phone} onChanged={reloadUser} />
           </SectionCard>
 
           <SectionCard title="Review" icon="rate_review">
