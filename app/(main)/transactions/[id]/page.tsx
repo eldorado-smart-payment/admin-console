@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState, useEffect, useCallback } from "react";
-import { fetchTransactionDetail, type TransactionEntry } from "@/lib/api";
+import { API_BASE, fetchTransactionDetail, type TransactionEntry } from "@/lib/api";
 import { Icon } from "@/components/ui/Icon";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 
@@ -67,13 +67,9 @@ export default function TransactionDetailPage() {
     setPushing(true);
     setPushError(null);
     try {
-      const token = localStorage.getItem("access_token");
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_BASE}/staff/transactions/check-reversed-status-confirmation/${transactionId}/`, {
+      const res = await fetch(`${API_BASE}/transactions/check-reversed-status-confirmation/${transactionId}/`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
+        headers: { "Content-Type": "application/json" },
       });
       const newCount = pushCount + 1;
       setPushCount(newCount);
@@ -97,13 +93,9 @@ export default function TransactionDetailPage() {
     setPushing(true);
     setPushError(null);
     try {
-      const token = localStorage.getItem("access_token");
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_BASE}/staff/transactions/check-processing-status/${transactionId}/`, {
+      const res = await fetch(`${API_BASE}/transactions/check-processing-status/${transactionId}/`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
+        headers: { "Content-Type": "application/json" },
       });
       const newCount = pushCount + 1;
       setPushCount(newCount);

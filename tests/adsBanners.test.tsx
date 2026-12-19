@@ -16,7 +16,6 @@ function jsonResponse(status: number, body: unknown) {
 const fetchMock = vi.fn();
 beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
-  localStorage.setItem("access_token", "staff-token");
   clearApiCache();
   // The public list (the phone in the form asks for it) is a list; anything else an object.
   fetchMock.mockImplementation(async (u: unknown) =>

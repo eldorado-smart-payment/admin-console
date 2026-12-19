@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import {
+  API_ROOT,
   fetchKycSubmissionDetail,
   submitToNinepsbTier2,
   submitToNinepsbTier3,
@@ -509,7 +510,7 @@ export default function KycSubmissionDetailPage() {
       const res = await fetchProofOfAddress(id);
       const url = res?.data?.certificate_url || res?.certificate_url || res?.url || res?.data?.url;
       if (url) {
-        const fullUrl = url.startsWith("http") ? url : `${process.env.NEXT_PUBLIC_API_BASE}${url}`;
+        const fullUrl = url.startsWith("http") ? url : `${API_ROOT}${url}`;
         window.open(fullUrl, "_blank");
       } else {
         alert("Proof of address certificate URL not found");

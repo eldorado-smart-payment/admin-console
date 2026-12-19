@@ -20,6 +20,17 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Configuration
+
+The browser only talks to this app. `/api/...` is forwarded to the backend by the server (`lib/server/backendProxy.ts`), so the console must run as a Node server (`next start`), not a static export.
+
+| Variable | Needed | Meaning |
+| --- | --- | --- |
+| `API_BASE` | Yes | Backend address, e.g. `https://backend.example`. Server only: never add `NEXT_PUBLIC_`. |
+| `API_PROXY_KEY` | No | Shared secret sent to the backend as `X-Console-Key`. |
+
+Serve production over HTTPS. The session cookies are `Secure`, so nobody can sign in over plain HTTP. Any proxy in front of the app must overwrite `X-Forwarded-For` with the visitor's real address.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

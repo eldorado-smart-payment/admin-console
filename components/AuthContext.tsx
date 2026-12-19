@@ -3,6 +3,7 @@
 import { createContext, useContext, useState, useEffect, ReactNode, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { loginAPI, verifyOTPAPI, resendOTPAPI, logoutAPI } from "@/lib/api";
+import { SIGNED_IN_COOKIE } from "@/lib/session";
 import { clearApiCache } from "@/lib/useApi";
 
 type User = {
@@ -35,6 +36,9 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 const SESSION_TIMEOUT_MS = 30 * 60 * 1000;
 
+/** Set when signing out couldn't reach the server, whose cookies still need clearing. */
+const SIGN_OUT_PENDING = "sign_out_pending";
+
 function setCookie(name: string, value: string, days = 7) {
   const expires = new Date(Date.now() + days * 864e5).toUTCString();
   document.cookie = `${name}=${encodeURIComponent(value)}; expires=${expires}; path=/; SameSite=Lax`;
@@ -44,14 +48,24 @@ function removeCookie(name: string) {
   document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/; SameSite=Lax`;
 }
 
-function clearSession() {
-  clearApiCache();
+function hasCookie(name: string) {
+  return document.cookie.split("; ").some((c) => c.startsWith(`${name}=`) && c.length > name.length + 1);
+}
+
+/** Older versions kept the tokens where page scripts could read them. */
+function removeLegacyTokens() {
   localStorage.removeItem("access_token");
   localStorage.removeItem("refresh_token");
+  removeCookie("auth_token");
+}
+
+function clearSession() {
+  clearApiCache();
+  removeLegacyTokens();
   localStorage.removeItem("user");
   localStorage.removeItem("expires_at");
   localStorage.removeItem("pending_email");
-  removeCookie("auth_token");
+  removeCookie(SIGNED_IN_COOKIE);
   removeCookie("pending_email");
 }
 
@@ -65,13 +79,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logoutRef = useRef<() => void>(undefined);
 
   const logout = useCallback(async () => {
-    const refresh_token = localStorage.getItem("refresh_token");
     try {
-      if (refresh_token) {
-        await logoutAPI(refresh_token);
-      }
+      await logoutAPI();
     } catch {
-      // Proceed with client-side cleanup even if API call fails
+      // Only the server can clear the token cookies, so try again when the console next opens.
+      localStorage.setItem(SIGN_OUT_PENDING, "1");
     }
     clearSession();
     setUser(null);
@@ -82,18 +94,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   logoutRef.current = logout;
 
   useEffect(() => {
-    const token = localStorage.getItem("access_token");
-    const userData = localStorage.getItem("user");
+    removeLegacyTokens();
+    if (localStorage.getItem(SIGN_OUT_PENDING)) {
+      logoutAPI().then(
+        () => localStorage.removeItem(SIGN_OUT_PENDING),
+        () => {},
+      );
+    }
 
-    if (token && userData) {
+    const userData = localStorage.getItem("user");
+    if (userData && hasCookie(SIGNED_IN_COOKIE)) {
       try {
-        const parsed = JSON.parse(userData);
-        setUser(parsed);
-        setCookie("auth_token", token);
+        setUser(JSON.parse(userData));
       } catch {
-        localStorage.removeItem("access_token");
         localStorage.removeItem("user");
       }
+    } else {
+      localStorage.removeItem("user");
     }
 
     const pending = localStorage.getItem("pending_email");
@@ -171,14 +188,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     try {
       const res = await verifyOTPAPI(otp);
-      const { access_token, refresh_token, ...userData } = res.data;
+      const userData: User = res.data;
 
-      localStorage.setItem("access_token", access_token);
-      localStorage.setItem("refresh_token", refresh_token);
+      localStorage.removeItem(SIGN_OUT_PENDING);
       localStorage.setItem("user", JSON.stringify(userData));
       localStorage.removeItem("pending_email");
 
-      setCookie("auth_token", access_token);
       removeCookie("pending_email");
 
       setUser(userData);

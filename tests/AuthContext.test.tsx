@@ -17,8 +17,6 @@ vi.mock("@/lib/api", () => ({
 }));
 
 function seedSession() {
-  localStorage.setItem("access_token", "test-access-token");
-  localStorage.setItem("refresh_token", "test-refresh-token");
   localStorage.setItem(
     "user",
     JSON.stringify({
@@ -33,7 +31,7 @@ function seedSession() {
       can_retrieve: true,
     })
   );
-  document.cookie = "auth_token=test-access-token";
+  document.cookie = "signed_in=1; path=/";
 }
 
 function TestConsumer() {
@@ -72,7 +70,7 @@ describe("AuthContext", () => {
     vi.useFakeTimers();
     vi.setSystemTime(1_700_000_000_000);
     localStorage.clear();
-    document.cookie = "";
+    document.cookie = "signed_in=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/";
     mockPush.mockClear();
     mockLogoutAPI.mockClear();
   });
@@ -100,6 +98,35 @@ describe("AuthContext", () => {
     });
   });
 
+  describe("token storage", () => {
+    it("removes tokens an older version left behind, and asks for a new sign-in", async () => {
+      seedSession();
+      document.cookie = "signed_in=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/";
+      localStorage.setItem("access_token", "old-access");
+      localStorage.setItem("refresh_token", "old-refresh");
+      document.cookie = "auth_token=old-access; path=/";
+      const screen = renderWithProvider();
+      await vi.waitFor(() => expect(localStorage.getItem("access_token")).toBeNull());
+      expect(localStorage.getItem("refresh_token")).toBeNull();
+      expect(document.cookie).not.toContain("auth_token");
+      expect(screen.getByTestId("auth-status").textContent).toBe("unauthenticated");
+    });
+
+    it("retries a sign-out that couldn't reach the server", async () => {
+      seedSession();
+      mockLogoutAPI.mockRejectedValueOnce(new Error("offline"));
+      const first = renderWithProvider();
+      await waitForAuth(first);
+      await act(async () => { first.getByTestId("logout-btn").click(); });
+      expect(first.getByTestId("auth-status").textContent).toBe("unauthenticated");
+      first.unmount();
+
+      await act(async () => { renderWithProvider(); });
+      expect(mockLogoutAPI).toHaveBeenCalledTimes(2);
+      expect(localStorage.getItem("sign_out_pending")).toBeNull();
+    });
+  });
+
   describe("inactivity timeout (30 min)", () => {
     it("logs out after 30 minutes of inactivity", async () => {
       seedSession();
@@ -109,8 +136,8 @@ describe("AuthContext", () => {
       act(() => { vi.advanceTimersByTime(30 * 60 * 1000 + 100); });
 
       await vi.waitFor(() => {
-        expect(mockLogoutAPI).toHaveBeenCalledWith("test-refresh-token");
-        expect(localStorage.getItem("access_token")).toBeNull();
+        expect(mockLogoutAPI).toHaveBeenCalledTimes(1);
+        expect(localStorage.getItem("user")).toBeNull();
         expect(mockPush).toHaveBeenCalledWith("/");
         expect(screen.getByTestId("auth-status").textContent).toBe("unauthenticated");
       });
@@ -144,7 +171,7 @@ describe("AuthContext", () => {
 
       await vi.waitFor(() => {
         expect(mockLogoutAPI).toHaveBeenCalled();
-        expect(localStorage.getItem("access_token")).toBeNull();
+        expect(localStorage.getItem("user")).toBeNull();
         expect(mockPush).toHaveBeenCalledWith("/");
       });
     });
@@ -162,25 +189,6 @@ describe("AuthContext", () => {
     });
   });
 
-  describe("tab close (beforeunload)", () => {
-    it("clears session on beforeunload", async () => {
-      seedSession();
-      const screen = renderWithProvider();
-      await waitForAuth(screen);
-
-      const sendBeaconOrig = navigator.sendBeacon;
-      const sendBeaconSpy = vi.fn();
-      navigator.sendBeacon = sendBeaconSpy;
-
-      act(() => { window.dispatchEvent(new Event("beforeunload")); });
-
-      expect(localStorage.getItem("access_token")).toBeNull();
-      expect(localStorage.getItem("refresh_token")).toBeNull();
-
-      navigator.sendBeacon = sendBeaconOrig;
-    });
-  });
-
   describe("explicit logout", () => {
     it("calls logout API, clears session, and redirects", async () => {
       seedSession();
@@ -191,8 +199,9 @@ describe("AuthContext", () => {
         screen.getByTestId("logout-btn").click();
       });
 
-      expect(mockLogoutAPI).toHaveBeenCalledWith("test-refresh-token");
-      expect(localStorage.getItem("access_token")).toBeNull();
+      expect(mockLogoutAPI).toHaveBeenCalledTimes(1);
+      expect(localStorage.getItem("user")).toBeNull();
+      expect(document.cookie).not.toContain("signed_in");
       expect(mockPush).toHaveBeenCalledWith("/");
       expect(screen.getByTestId("auth-status").textContent).toBe("unauthenticated");
     });

@@ -17,7 +17,15 @@ const columns: Column<AdminUser>[] = [
     header: "Admin",
     render: (u) => (
       <div>
-        <p className="font-bold text-primary">{adminName(u)}</p>
+        <p className="font-bold text-primary flex items-center gap-1.5">
+          {adminName(u)}
+          {u.is_owner && (
+            <span className="inline-flex items-center gap-0.5 rounded-full bg-secondary-container px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-on-secondary-fixed">
+              <Icon name="workspace_premium" className="text-[13px]" />
+              Owner
+            </span>
+          )}
+        </p>
         <p className="text-[12px] text-outline">{u.email}</p>
       </div>
     ),
@@ -40,6 +48,8 @@ const columns: Column<AdminUser>[] = [
   { key: "status", header: "Status", render: (u) => <AdminStatusTag user={u} /> },
   { key: "last_login", header: "Last login", render: (u) => formatDateTime(u.last_login) },
 ];
+
+const isOwner = (u: AdminUser) => !!u.is_owner;
 
 export default function AdminUsersPage() {
   const router = useRouter();
@@ -90,6 +100,8 @@ export default function AdminUsersPage() {
           error={error}
           empty="No admin users match these filters."
           onRowClick={(u) => router.push(`/admin/users/${u.id}`)}
+          pinned={isOwner}
+          rowClassName={(u) => (u.is_owner ? "bg-secondary-fixed hover:bg-secondary-fixed-dim/60 shadow-[inset_4px_0_0_var(--color-secondary-fixed-dim)]" : undefined)}
         />
         <Pager meta={data} onPage={setPage} />
       </Panel>

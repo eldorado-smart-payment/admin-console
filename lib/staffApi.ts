@@ -71,7 +71,7 @@ export const FEE_TYPES = ["flat", "percent", "percent_capped"] as const;
 // ─── Set password (§4.5, public) ────────────────────────────────────────────
 
 export async function setPassword(body: { uid: string; token: string; password: string; confirm_password: string }) {
-  return (await apiClient("/admin/set-password/", { method: "POST", body, auth: false })) as { message: string };
+  return (await apiClient("/admin/set-password/", { method: "POST", body })) as { message: string };
 }
 
 // ─── Admin users (§4) ───────────────────────────────────────────────────────
@@ -98,6 +98,8 @@ export type AdminUser = {
   phone_number: string | null;
   is_active: boolean;
   is_superuser: boolean;
+  /** The account that owns the console. Listed first, in gold. */
+  is_owner?: boolean;
   invitation_pending: boolean;
   last_login: string | null;
   date_joined: string;

@@ -1,9 +1,9 @@
 /**
  * Public unsubscribe endpoints (email broadcast contract §5). Customers open
  * these from their inbox, so there is no login: the token is the credential,
- * and no Authorization header is ever sent.
+ * and the console's server never adds a staff token to these calls.
  */
-export const UNSUBSCRIBE_URL = `${process.env.NEXT_PUBLIC_API_BASE}/misc/email/unsubscribe/`;
+export const UNSUBSCRIBE_URL = "/api/misc/email/unsubscribe/";
 
 export type Subscription = { email: string; subscribed: boolean; unsubscribed_at: string | null };
 

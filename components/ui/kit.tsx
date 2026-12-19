@@ -302,7 +302,7 @@ export type Column<T> = {
   sortValue?: (row: T) => number | string | null | undefined;
 };
 
-export function DataTable<T>({ columns, rows, rowKey, loading, error, empty = "No records found.", onRowClick }: {
+export function DataTable<T>({ columns, rows, rowKey, loading, error, empty = "No records found.", onRowClick, pinned, rowClassName }: {
   columns: Column<T>[];
   rows: T[];
   rowKey: (row: T, index: number) => string | number;
@@ -310,6 +310,10 @@ export function DataTable<T>({ columns, rows, rowKey, loading, error, empty = "N
   error?: string | null;
   empty?: string;
   onRowClick?: (row: T) => void;
+  /** Rows that stay at the top, whatever the sort. */
+  pinned?: (row: T) => boolean;
+  /** Replaces a row's default background and hover colour. */
+  rowClassName?: (row: T) => string | undefined;
 }) {
   const [sort, setSort] = useState<{ key: string; desc: boolean } | null>(null);
   if (error) return <div className="p-4"><Alert tone="error">{error}</Alert></div>;
@@ -330,6 +334,7 @@ export function DataTable<T>({ columns, rows, rowKey, loading, error, empty = "N
       return sort.desc ? -cmp : cmp;
     });
   }
+  if (pinned) shown = [...shown.filter(pinned), ...shown.filter((r) => !pinned(r))];
   return (
     <div className={`overflow-x-auto ${loading ? "opacity-60" : ""}`}>
       <table className="w-full border-collapse">
@@ -366,7 +371,7 @@ export function DataTable<T>({ columns, rows, rowKey, loading, error, empty = "N
             <tr
               key={rowKey(row, i)}
               onClick={onRowClick ? () => onRowClick(row) : undefined}
-              className={`hover:bg-[#f0f4ff] transition-colors ${onRowClick ? "cursor-pointer" : ""}`}
+              className={`${rowClassName?.(row) ?? "hover:bg-[#f0f4ff]"} transition-colors ${onRowClick ? "cursor-pointer" : ""}`}
             >
               {columns.map((c) => (
                 <td key={c.key} className={`px-3 py-2.5 text-[13px] text-on-surface ${alignCls(c.align)} ${c.className ?? ""}`}>

@@ -21,7 +21,6 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 const fetchMock = vi.fn();
 beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
-  localStorage.setItem("access_token", "staff-token");
   clearApiCache();
   route.params = {};
   route.search = "";

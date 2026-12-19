@@ -42,7 +42,6 @@ describe("api client", () => {
   const fetchMock = vi.fn();
   beforeEach(() => {
     vi.stubGlobal("fetch", fetchMock);
-    localStorage.setItem("access_token", "staff-token");
   });
   afterEach(() => {
     fetchMock.mockReset();
@@ -57,10 +56,12 @@ describe("api client", () => {
     expect(init.headers.Authorization).toBeUndefined();
   });
 
-  it("other requests send the bearer token", async () => {
+  it("calls the console's own server, with no token", async () => {
     fetchMock.mockResolvedValue(jsonResponse(200, { message: "ok", data: {} }));
     await apiRequest("/roles/", { method: "GET" });
-    expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe("Bearer staff-token");
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("/api/staff/roles/");
+    expect(init.headers.Authorization).toBeUndefined();
   });
 
   it("throws ApiError carrying status and body", async () => {

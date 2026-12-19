@@ -14,7 +14,6 @@ function jsonResponse(status: number, body: unknown) {
 const fetchMock = vi.fn();
 beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
-  localStorage.setItem("access_token", "staff-token");
   fetchMock.mockImplementation(async () => jsonResponse(200, { message: "ok", data: {} }));
 });
 afterEach(() => {

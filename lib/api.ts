@@ -1,11 +1,14 @@
-export const API_BASE = `${process.env.NEXT_PUBLIC_API_BASE}/staff`;
+/**
+ * Every call goes to the console's own server, which adds the staff token and forwards it to the
+ * backend (lib/server/backendProxy.ts). The browser never sees the backend's address or the token.
+ */
+export const API_ROOT = "/api";
+export const API_BASE = `${API_ROOT}/staff`;
 
 type RequestOptions = {
   method?: string;
   body?: unknown;
   headers?: Record<string, string>;
-  /** Set to false to send no Authorization header (public endpoints such as set-password). */
-  auth?: boolean;
   /** Set to true for an endpoint outside `/staff`, e.g. `/misc/...`. */
   root?: boolean;
 };
@@ -45,11 +48,6 @@ export function readableMessage(message: string): string {
   return loose.length ? loose.join("; ") : message;
 }
 
-export function authHeaders(): Record<string, string> {
-  const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
-  return token ? { Authorization: `Bearer ${token}` } : {};
-}
-
 async function parseBody(res: Response) {
   const text = await res.text();
   if (!text) return null;
@@ -73,11 +71,10 @@ export async function apiRequest<T = unknown>(
 ): Promise<{ status: number; body: T }> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
-    ...(options.auth === false ? {} : authHeaders()),
     ...options.headers,
   };
 
-  const url = `${options.root ? process.env.NEXT_PUBLIC_API_BASE : API_BASE}${endpoint}`;
+  const url = `${options.root ? API_ROOT : API_BASE}${endpoint}`;
   const method = options.method || "POST";
   const body = options.body !== undefined ? JSON.stringify(options.body) : undefined;
 
@@ -105,7 +102,7 @@ export async function apiClient(endpoint: string, options: RequestOptions = {}):
 
 /** Multipart upload (no JSON Content-Type, so the browser sets the boundary). */
 export async function apiUpload<T = unknown>(endpoint: string, form: FormData, method = "POST") {
-  const res = await fetch(`${API_BASE}${endpoint}`, { method, headers: authHeaders(), body: form });
+  const res = await fetch(`${API_BASE}${endpoint}`, { method, body: form });
   const data = await parseBody(res);
   if (!res.ok) throw toApiError(res, data);
   return { status: res.status, body: data as T };
@@ -122,7 +119,7 @@ export async function downloadExport(endpoint: string, format: "csv" | "xlsx", f
 
 /** Download a staff endpoint that answers with a file, saving it under the server's filename (or `fallbackName`). */
 export async function downloadFile(endpoint: string, fallbackName: string) {
-  const res = await fetch(`${API_BASE}${endpoint}`, { headers: authHeaders() });
+  const res = await fetch(`${API_BASE}${endpoint}`);
   if (!res.ok) throw toApiError(res, await parseBody(res));
 
   const disposition = res.headers.get("Content-Disposition") || "";
@@ -140,31 +137,18 @@ export async function downloadFile(endpoint: string, fallbackName: string) {
   window.URL.revokeObjectURL(url);
 }
 
-export async function logoutAPI(refresh_token: string) {
-  const res = await fetch(`${process.env.NEXT_PUBLIC_API_BASE}/auth/users/logout/`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ refresh_token }),
-  });
-  if (!res.ok) {
-    const text = await res.text();
-    let data;
-    try { data = JSON.parse(text); } catch { data = {}; }
-    throw new Error(data.message || data.error || "Logout failed");
-  }
-  return res.json();
+/** Ends the session. The console's server holds the tokens, so it clears them and tells the backend. */
+export async function logoutAPI() {
+  return apiClient("/auth/users/logout/", { method: "POST", root: true });
 }
 
 export async function loginAPI(email: string, password: string) {
   return apiClient("/users/login/", { body: { email, password } });
 }
 
+/** Returns the profile only: the server keeps the tokens in HttpOnly cookies. */
 export async function verifyOTPAPI(otp: string) {
   return apiClient("/users/verify-login-otp/", { body: { otp_code: otp } });
-}
-
-export async function refreshTokenAPI(refresh_token: string) {
-  return apiClient("/users/token/refresh", { body: { refresh_token } });
 }
 
 export async function resendOTPAPI(email: string) {
@@ -241,16 +225,12 @@ export async function submitManualTier2Upgrade(id: string | number, data: Manual
 }
 
 export async function submitManualTier2UpgradeWithFiles(id: string | number, data: Record<string, string | Blob>) {
-  const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
-  const headers: Record<string, string> = {};
-  if (token) headers["Authorization"] = `Bearer ${token}`;
   const fd = new FormData();
   Object.entries(data).forEach(([key, value]) => {
     fd.append(key, value);
   });
   const res = await fetch(`${API_BASE}/user-kyc-management/${id}/manual-tier2-upgrade/`, {
     method: "PATCH",
-    headers,
     body: fd,
   });
   const text = await res.text();
@@ -281,14 +261,10 @@ export async function verifyUserAddress(id: string | number, data: VerifyUserAdd
 }
 
 export async function uploadAddressCertificate(id: string | number, file: File | Blob) {
-  const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
-  const headers: Record<string, string> = {};
-  if (token) headers["Authorization"] = `Bearer ${token}`;
   const fd = new FormData();
   fd.append("address_certificate", file);
   const res = await fetch(`${API_BASE}/user-kyc-management/${id}/upload-address-certificate/`, {
     method: "PATCH",
-    headers,
     body: fd,
   });
   const text = await res.text();
@@ -422,19 +398,14 @@ export type HealthStatus = {
 };
 
 export async function fetchHealthStatus() {
-  const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (token) headers["Authorization"] = `Bearer ${token}`;
-  const res = await fetch(`${process.env.NEXT_PUBLIC_API_BASE}/staff/health/health/`, { headers });
+  const res = await fetch(`${API_BASE}/health/health/`);
   return res.json() as Promise<HealthStatus>;
 }
 
-const MISC_BASE = `${process.env.NEXT_PUBLIC_API_BASE}/misc`;
+const MISC_BASE = `${API_ROOT}/misc`;
 
 export async function sendBatchNotification(title: string, message: string) {
-  const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (token) headers["Authorization"] = `Bearer ${token}`;
+  const headers = { "Content-Type": "application/json" };
   const res = await fetch(`${MISC_BASE}/send-batch-notification`, {
     method: "POST",
     headers,
@@ -486,19 +457,12 @@ export async function fetchWebhookDetail(id: string | number) {
 }
 
 export async function fetchAllWebhookPayments(params?: { filter?: string }) {
-  const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
-
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (token) {
-    headers["Authorization"] = `Bearer ${token}`;
-  }
-
-  let url = `${process.env.NEXT_PUBLIC_API_BASE}/staff/webhooks/`;
+  let url = `${API_BASE}/webhooks/`;
   if (params?.filter) {
     url += `?filter=${encodeURIComponent(params.filter)}`;
   }
 
-  const res = await fetch(url, { headers });
+  const res = await fetch(url);
   if (!res.ok) {
     throw new Error("Failed to fetch webhook payments");
   }
@@ -639,9 +603,6 @@ export async function downloadUserTransactionStatement(params: {
   user_id: string | number;
   file_format: StatementFileFormat;
 }) {
-  const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
-  const headers: Record<string, string> = {};
-  if (token) headers["Authorization"] = `Bearer ${token}`;
 
   const searchParams = new URLSearchParams({
     start_date: params.start_date,
@@ -650,7 +611,7 @@ export async function downloadUserTransactionStatement(params: {
     file_format: params.file_format,
   });
 
-  const res = await fetch(`${API_BASE}/transactions/statement/?${searchParams.toString()}`, { headers });
+  const res = await fetch(`${API_BASE}/transactions/statement/?${searchParams.toString()}`);
 
   if (!res.ok) {
     let msg = "Failed to download statement";
@@ -675,9 +636,7 @@ export async function downloadUserTransactionStatement(params: {
 }
 
 export async function sendMailToUser(email: string, subject: string, message: string) {
-  const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (token) headers["Authorization"] = `Bearer ${token}`;
+  const headers = { "Content-Type": "application/json" };
   const res = await fetch(`${MISC_BASE}/send-mail-to-user`, {
     method: "POST",
     headers,

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { fetchUserDetail, fetchUserLedger, reconcileUserWallet, sendMailToUser, updateUserRestriction, downloadUserTransactionStatement, type UserDetail as UserDetailType, type LedgerEntry, type StatementFileFormat } from "@/lib/api";
+import { API_BASE, fetchUserDetail, fetchUserLedger, reconcileUserWallet, sendMailToUser, updateUserRestriction, downloadUserTransactionStatement, type UserDetail as UserDetailType, type LedgerEntry, type StatementFileFormat } from "@/lib/api";
 import { Icon } from "@/components/ui/Icon";
 import { CustomerTierPanel } from "@/components/tiers/CustomerTier";
 
@@ -196,12 +196,9 @@ export default function UserDetailPage() {
     setWalletLoading(true);
     setShowWalletModal(true);
     try {
-      const token = localStorage.getItem("access_token");
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (token) headers["Authorization"] = `Bearer ${token}`;
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_BASE}/staff/users/wallet-details/${userId}/from-partnering-bank/`, {
+      const res = await fetch(`${API_BASE}/users/wallet-details/${userId}/from-partnering-bank/`, {
         method: "POST",
-        headers,
+        headers: { "Content-Type": "application/json" },
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.message || json.error || "Request failed");

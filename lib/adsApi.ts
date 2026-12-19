@@ -122,7 +122,7 @@ export const deleteBanner = (id: string) => send<null>("DELETE", `${BANNERS}${id
 
 /** GET /ads/banners/ (no auth): active banners inside their dates, newest start first. Not paginated. */
 export async function listPublicBanners(q: { category?: string; entry_screen?: string }) {
-  const res = (await apiClient(`/ads/banners/${toQuery(q)}`, { method: "GET", root: true, auth: false })) as Envelope<PublicBanner[]>;
+  const res = (await apiClient(`/ads/banners/${toQuery(q)}`, { method: "GET", root: true })) as Envelope<PublicBanner[]>;
   return res.data;
 }
 

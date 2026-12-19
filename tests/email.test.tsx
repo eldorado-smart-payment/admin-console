@@ -105,7 +105,6 @@ describe("quick broadcast (§4.13)", () => {
   const fetchMock = vi.fn();
   beforeEach(() => {
     vi.stubGlobal("fetch", fetchMock);
-    localStorage.setItem("access_token", "staff-token");
   });
   afterEach(() => {
     fetchMock.mockReset();
