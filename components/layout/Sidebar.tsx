@@ -6,6 +6,7 @@ import { NAV_ITEMS, BOTTOM_NAV_ITEMS } from "@/lib/constants";
 import { Icon } from "@/components/ui/Icon";
 import { useAuth } from "@/components/AuthContext";
 import { Logo } from "@/components/ui/Logo";
+import { useSectionAccess } from "@/lib/access";
 
 type SidebarProps = {
   /** Drawer state below `lg`. */
@@ -17,7 +18,10 @@ type SidebarProps = {
 
 export function Sidebar({ mobileOpen, collapsed, onClose }: SidebarProps) {
   const pathname = usePathname();
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
+  const { ready, can } = useSectionAccess(user?.email);
+  // Until we know, offer only the dashboard rather than links that may turn out to be refused.
+  const items = NAV_ITEMS.filter((item) => (ready ? can(item.href) : item.href === "/dashboard"));
 
   return (
     <>
@@ -49,8 +53,12 @@ export function Sidebar({ mobileOpen, collapsed, onClose }: SidebarProps) {
         </div>
 
         <nav className="flex-1 min-h-0 overflow-y-auto px-4 py-2 space-y-1">
-          {NAV_ITEMS.map((item) => {
-            const isActive = !!pathname && (pathname === item.href || pathname.startsWith(item.href + "/"));
+          {items.map((item) => {
+            // A longer match wins, so /transactions/disputes doesn't also light up Transactions.
+            const isActive =
+              !!pathname &&
+              (pathname === item.href || pathname.startsWith(item.href + "/")) &&
+              !items.some((o) => o.href.length > item.href.length && (pathname === o.href || pathname.startsWith(o.href + "/")));
             return (
               <Link
                 key={item.label}
@@ -67,6 +75,13 @@ export function Sidebar({ mobileOpen, collapsed, onClose }: SidebarProps) {
               </Link>
             );
           })}
+          {!ready && (
+            <div aria-label="Loading your sections" role="status" className="space-y-2 pt-1">
+              {Array.from({ length: 7 }, (_, i) => (
+                <div key={i} className="h-9 rounded-lg bg-white/10 animate-pulse" style={{ opacity: 1 - i * 0.12 }} />
+              ))}
+            </div>
+          )}
         </nav>
 
         <div className="px-4 py-4 border-t border-white/10 mt-auto">

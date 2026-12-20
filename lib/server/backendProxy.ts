@@ -148,6 +148,12 @@ export async function forwardToBackend(req: NextRequest): Promise<NextResponse> 
     return fail(500, "The console isn't set up correctly. Please contact support.");
   }
 
+  if (new URL(base).host === (req.headers.get("x-forwarded-host") ?? req.headers.get("host"))) {
+    // Forwarding to ourselves would loop through the console's own pages instead of reaching the backend.
+    console.error("[api] API_BASE points at the console itself. Set it to the backend's address, e.g. http://127.0.0.1:8000");
+    return fail(500, "The console isn't set up correctly: API_BASE points at the console, not the backend.");
+  }
+
   const headers = new Headers();
   for (const name of REQUEST_HEADERS) {
     const value = req.headers.get(name);

@@ -143,6 +143,14 @@ describe("refused requests", () => {
     expect((await post({ "sec-fetch-site": "", host: "console.example", origin: "https://console.example" })).status).toBe(200);
   });
 
+  it("refuses to forward to the console itself", async () => {
+    vi.stubEnv("API_BASE", "https://console.example");
+    const res = await forwardToBackend(request("/api/staff/users/login/", { method: "POST", body: "{}", headers: { host: "console.example" } }));
+    expect(res.status).toBe(500);
+    expect((await res.json()).message).toMatch(/API_BASE points at the console/);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("refuses uploads over 50 MB", async () => {
     const res = await forwardToBackend(request("/api/staff/ads/banners/", { method: "POST", body: "x", headers: { "content-length": "60000000" } }));
     expect(res.status).toBe(413);
@@ -201,7 +209,7 @@ describe("route guard", () => {
     expect(visit("/banks", "staff_access=a").headers.get("location")).toBeNull();
   });
 
-  it("removes a final slash without ever leaving the site", () => {
+    it("removes a final slash without ever leaving the site", () => {
     expect(visit("/staff/set-password/?uid=1&token=t").headers.get("location")).toBe("https://console.example/staff/set-password?uid=1&token=t");
     expect(visit("//evil.example/").headers.get("location")).toMatch(/^https:\/\/console\.example\//);
   });

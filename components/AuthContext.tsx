@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { loginAPI, verifyOTPAPI, resendOTPAPI, logoutAPI } from "@/lib/api";
 import { SIGNED_IN_COOKIE } from "@/lib/session";
 import { clearApiCache } from "@/lib/useApi";
+import { clearAccess } from "@/lib/access";
 
 type User = {
   first_name: string;
@@ -61,6 +62,7 @@ function removeLegacyTokens() {
 
 function clearSession() {
   clearApiCache();
+  clearAccess();
   removeLegacyTokens();
   localStorage.removeItem("user");
   localStorage.removeItem("expires_at");
