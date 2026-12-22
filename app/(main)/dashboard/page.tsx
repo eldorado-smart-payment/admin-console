@@ -13,6 +13,7 @@ import { API_BASE, apiClient, fetchTransactions, type HealthStatus, type StaffWe
 import { useSectionAccess } from "@/lib/access";
 import { getCardOverview } from "@/lib/cardsApi";
 import { NAV_ITEMS } from "@/lib/constants";
+import { getGrowthOverview } from "@/lib/growthApi";
 import { formatCount, formatMoney, toNumber } from "@/lib/format";
 import { getFinanceSummary, listLockedAccounts, listProviders } from "@/lib/staffApi";
 import { listContactMessages } from "@/lib/supportApi";
@@ -76,6 +77,7 @@ export default function DashboardPage() {
     prov: ok("/providers"),
     tiers: ok("/tiers"),
     cards: ok("/cards"),
+    growth: ok("/growth/campaigns"),
   };
 
   const todaySum = useApi(() => getFinanceSummary({ from: today, to: today }), on.fin ? `dash:fin:${today}` : null);
@@ -88,8 +90,9 @@ export default function DashboardPage() {
   const providers = useApi(() => listProviders(), on.prov ? "dash:providers" : null);
   const locked = useApi(() => listLockedAccounts({ page_size: 1 }), on.tiers ? "dash:locked" : null);
   const cards = useApi(() => getCardOverview(), on.cards ? "dash:cards" : null);
+  const growth = useApi(() => getGrowthOverview(), on.growth ? "dash:growth" : null);
 
-  const all = [todaySum, ydaySum, health, txs, kyc, hooks, contacts, providers, locked, cards];
+  const all = [todaySum, ydaySum, health, txs, kyc, hooks, contacts, providers, locked, cards, growth];
   const refreshing = all.some((q) => q.loading);
   const refresh = () => all.forEach((q) => q.reload());
 
@@ -106,6 +109,9 @@ export default function DashboardPage() {
   const stuckCards = cards.data?.payments.processing_over_30_minutes ?? 0;
   const unsettled = toNumber(t?.unsettled_count) ?? 0;
   const pending = toNumber(t?.pending_count) ?? 0;
+
+  const g = growth.data;
+  const growthWaiting = g ? g.campaigns.awaiting_approval + g.rewards.awaiting_review + g.rewards.failed_settlements + g.open_issues : 0;
 
   const shortcuts = NAV_ITEMS.filter((i) => i.href !== "/dashboard" && ready && can(i.href));
 
@@ -183,6 +189,17 @@ export default function DashboardPage() {
               value={formatCount(stuckCards)}
               tone={stuckCards ? "bad" : "good"}
               hint={stuckCards ? "Processing for over 30 minutes" : `${formatCount(cards.data?.payments.failed_last_30_days)} failed in 30 days`}
+            />
+          )}
+          {on.growth && !growth.error && (
+            <AttentionCard
+              href="/growth"
+              icon="trending_up"
+              label="Growth Hub to do"
+              loading={!g}
+              value={formatCount(growthWaiting)}
+              tone={g?.rewards.failed_settlements ? "bad" : growthWaiting ? "warn" : "good"}
+              hint={g && growthWaiting ? `Campaigns: ${formatCount(g.campaigns.awaiting_approval)} · Rewards: ${formatCount(g.rewards.awaiting_review + g.rewards.failed_settlements)} · Issues: ${formatCount(g.open_issues)}` : "Nothing waiting"}
             />
           )}
           {ready && can("/tiers") && !locked.error && (

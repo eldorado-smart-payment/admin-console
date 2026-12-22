@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { API_BASE, fetchUserDetail, fetchUserLedger, reconcileUserWallet, sendMailToUser, updateUserRestriction, downloadUserTransactionStatement, type UserDetail as UserDetailType, type LedgerEntry, type StatementFileFormat } from "@/lib/api";
 import { Icon } from "@/components/ui/Icon";
 import { CustomerTierPanel } from "@/components/tiers/CustomerTier";
+import { GrowthCard } from "@/components/growth/GrowthCard";
 import { CustomerActivity, CustomerSupportActions } from "@/components/support/CustomerSupport";
 
 const statusStyles: Record<string, string> = {
@@ -492,6 +493,8 @@ export default function UserDetailPage() {
           <SectionCard title="Support" icon="support_agent">
             <CustomerSupportActions userId={user.id} name={user.name} email={user.email} phone={user.phone} onChanged={reloadUser} />
           </SectionCard>
+
+          <GrowthCard userId={user.id} />
 
           <SectionCard title="Review" icon="rate_review">
             <div className="space-y-2">

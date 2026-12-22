@@ -87,7 +87,7 @@ export function SectionTabs({ tabs }: { tabs: Tab[] }) {
   const pathname = usePathname() ?? "";
   const under = (prefix: string) => pathname === prefix || pathname.startsWith(`${prefix}/`);
   return (
-    <div className="flex gap-1 overflow-x-auto border-b border-outline-variant">
+    <div className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-outline-variant">
       {tabs.map((t) => {
         const active = (t.exact ? pathname === t.href : under(t.href)) || (t.also ?? []).some(under);
         return (
@@ -179,7 +179,7 @@ export function Tag({ value, tone, children }: { value?: string | boolean | null
   const key = String(value ?? "").toLowerCase();
   const t = tone ?? toneByValue[key] ?? "grey";
   return (
-    <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase whitespace-nowrap ${tagTones[t]}`}>
+    <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] leading-4 font-bold uppercase whitespace-nowrap ${tagTones[t]}`}>
       {children ?? (value === null || value === undefined || value === "" ? "—" : String(value).replace(/_/g, " "))}
     </span>
   );

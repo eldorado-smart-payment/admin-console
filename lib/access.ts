@@ -21,6 +21,17 @@ export const SECTION_PROBES: Record<string, string[] | null> = {
   "/bill-payments": ["/finance-audit/bills/summary/"],
   "/finance": ["/finance-audit/reports/summary/"],
   "/hubs": ["/cashback/summary/", "/bulk-transfers/summary/", "/finance-audit/reports/summary/"],
+  "/growth": [
+    "/growth/campaigns/?page_size=1", "/growth/rewards/?page_size=1", "/growth/referrals/?page_size=1", "/growth/badges/", "/growth/issues/?page_size=1",
+  ],
+  // The Growth Hub's areas have separate permissions, so each tab is checked too.
+  "/growth/campaigns": ["/growth/campaigns/?page_size=1"],
+  "/growth/rewards": ["/growth/rewards/?page_size=1"],
+  "/growth/referrals": ["/growth/referrals/?page_size=1"],
+  "/growth/badges": ["/growth/badges/"],
+  "/growth/issues": ["/growth/issues/?page_size=1"],
+  "/growth/customers": ["/growth/rewards/?page_size=1"],
+  "/growth/settings": ["/config/"],
   "/cards": ["/cards/overview/"],
   "/business": ["/payment-links/?page_size=1", "/invoices/?page_size=1"],
   "/banks": ["/banks/"],

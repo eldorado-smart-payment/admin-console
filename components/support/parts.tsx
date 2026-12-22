@@ -19,13 +19,15 @@ export function writeError(err: unknown, fallback: string): string {
  * Asks for the reason the audit log keeps, then runs `onSubmit`. `ready` lets the caller hold the
  * button until its own fields are valid. `onSubmit` returns the success message.
  */
-export function ReasonModal({ title, effect, children, button, danger, ready = true, onSubmit, onClose, onDone, failure }: {
+export function ReasonModal({ title, effect, children, button, danger, ready = true, minLength = 1, onSubmit, onClose, onDone, failure }: {
   title: ReactNode;
   effect?: ReactNode;
   children?: ReactNode;
   button: string;
   danger?: boolean;
   ready?: boolean;
+  /** Shortest reason the endpoint accepts. */
+  minLength?: number;
   onSubmit: (reason: string) => Promise<string>;
   onClose: () => void;
   onDone: (message: string) => void;
@@ -38,7 +40,7 @@ export function ReasonModal({ title, effect, children, button, danger, ready = t
   const text = reason.trim();
 
   const submit = async () => {
-    if (!text || !ready) return;
+    if (text.length < minLength || !ready) return;
     setBusy(true);
     setError(null);
     let message: string | null = null;
@@ -60,7 +62,7 @@ export function ReasonModal({ title, effect, children, button, danger, ready = t
       footer={
         <>
           <button className={btnSecondary} onClick={onClose} disabled={busy}>Cancel</button>
-          <button className={danger ? btnDanger : btnPrimary} onClick={submit} disabled={busy || !text || !ready}>
+          <button className={danger ? btnDanger : btnPrimary} onClick={submit} disabled={busy || text.length < minLength || !ready}>
             {busy ? "Working…" : button}
           </button>
         </>
