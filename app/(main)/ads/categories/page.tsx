@@ -16,7 +16,7 @@ import { useApi, useFilters } from "@/lib/useApi";
 export default function BannerCategoriesPage() {
   const { filters, set, reset, page, setPage } = useFilters({ search: "" });
   const query = { ...filters, page };
-  const { data, loading, error, reload } = useApi(() => listBannerCategories(query), `ad-categories:${JSON.stringify(query)}`);
+  const { data, loading, error, status, reload } = useApi(() => listBannerCategories(query), `ad-categories:${JSON.stringify(query)}`);
   const [editing, setEditing] = useState<{ category: BannerCategory | null } | null>(null);
   const [deleting, setDeleting] = useState<BannerCategory | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
@@ -69,7 +69,7 @@ export default function BannerCategoriesPage() {
       <FilterBar onReset={reset}>
         <SearchField label="Name" value={filters.search} onChange={(v) => set("search", v)} placeholder="Contains…" className="w-64" />
       </FilterBar>
-      {forbidden(error) ? (
+      {forbidden({ status }) ? (
         <Alert tone="info">Banner categories need the <b>view banner category</b> permission. Ask a superadmin to grant it.</Alert>
       ) : (
         <Panel title={data ? `${formatCount(data.count)} categor${data.count === 1 ? "y" : "ies"}` : "Categories"}>

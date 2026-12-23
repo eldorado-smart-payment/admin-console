@@ -9,12 +9,15 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/cards",
 }));
 
+import CardDetailPage from "@/app/(main)/cards/list/[cardId]/page";
 import CardPaymentPage from "@/app/(main)/cards/payments/[reference]/page";
+import CardWaitlistPage from "@/app/(main)/cards/waitlist/page";
 import CardSettingsPage from "@/app/(main)/cards/settings/page";
 import { ProductForm } from "@/components/cards/ProductForm";
-import { CardActionModal } from "@/components/cards/parts";
+import { CardActionModal, deleteFailure, forbidden, wipeFailure } from "@/components/cards/parts";
+import { ApiError } from "@/lib/api";
 import {
-  cardActions, changeCard, createCardProduct, deleteCardProduct, formatCardMoney, fromMinor, getCard, getCardOverview, listCardPayments,
+  cardActions, changeCard, getWaitlistSummary, issuerError, listWaitlist, createCardProduct, deleteCardProduct, formatCardMoney, fromMinor, getCard, getCardOverview, listCardPayments,
   listCardProducts, listCards, requeryCardPayment, resolveCardPayment, resolveEffect, settingGroup, toMinor, updateCardProduct, updateCardSettings,
   type CardPaymentDetail, type CardProduct,
 } from "@/lib/cardsApi";
@@ -148,7 +151,9 @@ describe("ProductForm", () => {
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
     expect(body()).toEqual({
       name: "USD Virtual Mastercard", key: "virtual-usd-1000000", currency: "USD", card_limit: 1000000,
-      creation_fee: "500", subsequent_creation_fee: "500", initial_topup_amount: "500", issuer: "Bridgecard", type: "virtual", is_active: true,
+      creation_fee: "500", subsequent_creation_fee: "500", initial_topup_amount: "500", minimum_topup_amount: "0",
+      topup_fee_percentage: "0.00", withdrawal_fee_percentage: "0.00", transaction_fee_percentage: "0.00", foreign_transaction_fee_percentage: "0.00",
+      issuer: "Bridgecard", type: "virtual", is_active: true,
     });
   });
 
@@ -241,5 +246,94 @@ describe("pricing settings", () => {
     await screen.findByText("Must be 100 or less.");
     const patch = fetchMock.mock.calls.findIndex((c) => (c[1] as RequestInit | undefined)?.method === "PATCH");
     expect(body(patch)).toEqual({ values: { CARD_USD_TO_NGN_RATE: "1550", CARD_USD_DEPOSIT_FEE_MODE: "percent", CARD_USD_DEPOSIT_FEE_VALUE: "150" } });
+  });
+});
+
+describe("contract update: wait-list, delete refusals, issuer balance, transactions", () => {
+  it("wait-list list and summary take the same filters", async () => {
+    await listWaitlist({ currency: "both", has_comment: "true", search: "netflix", start_date: "2026-12-01", end_date: "2026-12-23", page: 2 });
+    await getWaitlistSummary({ currency: "usd" });
+    expect(url(0)).toMatch(/\/staff\/cards\/waitlist\/\?currency=both&has_comment=true&search=netflix&start_date=2026-12-01&end_date=2026-12-23&page=2$/);
+    expect(url(1)).toMatch(/\/staff\/cards\/waitlist\/summary\/\?currency=usd$/);
+  });
+
+  it("explains delete refusals: money on the card is shown in major units of its currency", () => {
+    const money = new ApiError("The card still holds money.", 409, { message: "The card still holds money.", errors: { available_balance: "1250", card_currency: "USD" } });
+    expect(deleteFailure(money)).toBe("The card still holds $12.50. Ask the customer to withdraw it in the app, then delete the card.");
+    const busy = new ApiError("A card payment is still processing; wait for it to settle", 409, null);
+    expect(deleteFailure(busy)).toMatch(/still processing/);
+    expect(deleteFailure(new ApiError("This card is already deleted", 409, null))).toBe("This card is already deleted");
+    expect(deleteFailure(new ApiError("The card issuer could not be reached; try again", 502, null))).toMatch(/nothing changed/);
+    expect(deleteFailure(new ApiError("no", 403, null))).toMatch(/cards\.delete_card/);
+    expect(wipeFailure(new ApiError("Delete the card first", 409, null))).toBe("Delete the card first");
+    expect(wipeFailure(new ApiError("no", 403, null))).toMatch(/owner or the superadmin/);
+  });
+
+  it("forbidden() reads useApi results as well as errors", () => {
+    expect(forbidden({ status: 403, error: "Forbidden" })).toBe(true);
+    expect(forbidden({ status: 500, error: "Boom" })).toBe(false);
+    expect(forbidden("You do not have permission")).toBe(false);
+    expect(forbidden(new ApiError("no", 401, null))).toBe(true);
+  });
+
+  it("issuerError spots the unreachable-issuer answer", () => {
+    expect(issuerError({ error: "The card issuer could not be reached" })).toBe("The card issuer could not be reached");
+    expect(issuerError({ balance: 1250 })).toBeNull();
+    expect(issuerError(undefined)).toBeNull();
+  });
+
+  it("card page: issuer balance in minor units, address, appearance and typed transactions", async () => {
+    route.params = { cardId: "card_abc" };
+    const card = {
+      card_id: "card_abc", alias: null, user: { id: 42, name: "Ada Obi", email: "ada@example.com", phone_number: null }, masked_number: "**** 4242",
+      brand: "Mastercard", card_type: "virtual", currency: "USD", limit: 500000, limit_display: "$5,000.00", state: "active", is_frozen: false,
+      blocked_due_to_fraud: false, blocked_for_multiple_failures: false, balance: "12.50", livemode: true, created_at: "2026-12-01T10:00:00Z",
+      expiry: "12/2029", failure_count: 2, recent_payments: [],
+      billing_address: { billing_address1: "12 Admiralty Way", billing_city: "Lekki", state: "Lagos", billing_country: "Nigeria", billing_zip_code: "105102" },
+      appearance: { style: "abstract", background: "bg_waves_02", color: "#1A73E8" },
+      issuer_balance: { balance: 1250, available_balance: 1000, book_balance: 1250, settled_available_balance: 1000, settled_book_balance: 1250 },
+    };
+    const txn = {
+      bridgecard_transaction_reference: "bc_tx_9a1", client_transaction_reference: null, transaction_type: "DECLINED", amount: "6.99", currency: "USD",
+      description: "NETFLIX.COM", merchant_name: "NETFLIX.COM", merchant_city: "Los Gatos", merchant_country: "US", transaction_category: "entertainment",
+      decline_reason: "Insufficient funds", is_successful: false, is_settled: false, transaction_date: "2026-12-22T10:02:44Z", created_at: "2026-12-22T10:02:46Z",
+    };
+    fetchMock.mockImplementation(async (u: string) =>
+      String(u).includes("/transactions/")
+        ? json(200, { message: "ok", data: { count: 1, currentPage: 1, totalPages: 1, nextPage: null, previousPage: null, data: [txn] } })
+        : json(200, { message: "Card retrieved", data: card }),
+    );
+    render(<CardDetailPage />);
+    fireEvent.click(await screen.findByRole("button", { name: /Check balance with issuer/ }));
+    await screen.findByText("Balance at the issuer");
+    expect(screen.getAllByText("$10.00").length).toBeGreaterThan(0); // available_balance 1000 cents
+    expect(screen.getByText("12 Admiralty Way")).toBeTruthy();
+    expect(screen.getByText("Lekki, Lagos")).toBeTruthy();
+    expect(screen.getByText("#1A73E8")).toBeTruthy();
+    expect(screen.getByText(/2 declined transactions in a row/)).toBeTruthy();
+    expect(await screen.findByText("Insufficient funds")).toBeTruthy();
+    expect(screen.getByText("Los Gatos, US · entertainment")).toBeTruthy();
+    expect(screen.getByText("Failed")).toBeTruthy();
+  });
+
+  it("wait-list page: tiles filter by currency, and a 403 shows what permission is needed", async () => {
+    const page = { count: 1, currentPage: 1, totalPages: 1, nextPage: null, previousPage: null, data: [
+      { id: 14, customer: { id: 921, name: "Ada Obi", email: "ada@example.com", phone_number: null }, currencies: ["USD", "NGN"], wants_usd: true, wants_ngn: true,
+        comment: "I want to pay for Netflix.", created_at: "2026-12-23T09:12:40Z", updated_at: "2026-12-23T09:12:40Z" },
+    ] };
+    const summary = { total: 240, usd: 180, ngn: 110, both: 50, usd_only: 130, ngn_only: 60, with_comment: 95 };
+    fetchMock.mockImplementation(async (u: string) => json(200, { message: "ok", data: String(u).includes("/summary/") ? summary : page }));
+    const { unmount } = render(<CardWaitlistPage />);
+    expect(await screen.findByText("I want to pay for Netflix.")).toBeTruthy();
+    expect(screen.getByText("240")).toBeTruthy();
+    expect(screen.getByText("130 USD only")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Want both/ }));
+    await waitFor(() => expect(fetchMock.mock.calls.some((c) => /waitlist\/\?currency=both/.test(String(c[0])))).toBe(true));
+    unmount();
+
+    clearApiCache();
+    fetchMock.mockImplementation(async () => json(403, { message: "You do not have permission to perform this action." }));
+    render(<CardWaitlistPage />);
+    expect(await screen.findByText("cards.view_cardwaitlistentry")).toBeTruthy();
   });
 });

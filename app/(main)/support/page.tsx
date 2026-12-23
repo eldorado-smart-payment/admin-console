@@ -46,7 +46,7 @@ export default function ContactMessagesPage() {
   const [open, setOpen] = useState<ContactMessage | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
 
-  if (forbidden(list.error) && !list.data) return <NoAccess what="Contact messages" permission="contacts.view_contactus" />;
+  if (forbidden(list) && !list.data) return <NoAccess what="Contact messages" permission="contacts.view_contactus" />;
 
   return (
     <>

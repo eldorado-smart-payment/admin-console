@@ -50,7 +50,7 @@ function Cards() {
         </Alert>
       )}
 
-      {forbidden(list.error) ? (
+      {forbidden(list) ? (
         <NoAccess what="Cards" permission="view card" />
       ) : (
         <Panel title={list.data ? `${formatCount(list.data.count)} card${list.data.count === 1 ? "" : "s"}` : "Cards"}>

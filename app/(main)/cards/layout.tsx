@@ -1,20 +1,16 @@
 "use client";
 
-import { SectionTabs, type Tab } from "@/components/ui/kit";
-
-const TABS: Tab[] = [
-  { href: "/cards", label: "Overview", exact: true },
-  { href: "/cards/list", label: "Cards" },
-  { href: "/cards/payments", label: "Payments" },
-  { href: "/cards/cardholders", label: "Cardholders" },
-  { href: "/cards/products", label: "Card products" },
-  { href: "/cards/settings", label: "Pricing settings" },
-];
+import { useAuth } from "@/components/AuthContext";
+import { CARD_TABS } from "@/components/cards/tabs";
+import { SectionTabs } from "@/components/ui/kit";
+import { useSectionAccess } from "@/lib/access";
 
 export default function CardsLayout({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+  const { ready, can } = useSectionAccess(user?.email);
   return (
     <>
-      <SectionTabs tabs={TABS} />
+      <SectionTabs tabs={ready ? CARD_TABS.filter((t) => can(t.section)) : []} />
       {children}
     </>
   );

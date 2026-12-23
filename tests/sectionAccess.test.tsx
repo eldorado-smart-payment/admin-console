@@ -66,7 +66,9 @@ describe("section access", () => {
   it("matches a page to its most specific section", () => {
     expect(sectionOf("/transactions/disputes/12")).toBe("/transactions/disputes");
     expect(sectionOf("/transactions/TX1")).toBe("/transactions");
-    expect(sectionOf("/cards/list/abc")).toBe("/cards");
+    expect(sectionOf("/cards/list/abc")).toBe("/cards/list");
+    expect(sectionOf("/cards")).toBe("/cards");
+    expect(sectionOf("/cards/waitlist")).toBe("/cards/waitlist");
     expect(sectionOf("/settings")).toBeNull();
     expect(Object.keys(SECTION_PROBES)).toContain("/support");
   });

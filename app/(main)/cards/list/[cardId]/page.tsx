@@ -3,17 +3,17 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
-import { CardActionModal, CardStateTag, CustomerCell, NoAccess, TestTag, forbidden, paymentColumns } from "@/components/cards/parts";
+import { CardActionModal, CardStateTag, CustomerCell, NoAccess, TestTag, deleteFailure, forbidden, paymentColumns, wipeFailure } from "@/components/cards/parts";
 import { Chips } from "@/components/hubs/parts";
 import { ReasonModal } from "@/components/support/parts";
 import { Icon } from "@/components/ui/Icon";
 import {
   Alert, DataTable, DetailGrid, Field, JsonBlock, Loading, NoticeBar, PageHeader, Pager, Panel, Tag, btnDanger, btnSecondary, inputCls, type Column, type Notice,
 } from "@/components/ui/kit";
-import { ApiError } from "@/lib/api";
-import { errorMessage, formatCount, formatDateTime } from "@/lib/format";
+import { formatCount, formatDateTime } from "@/lib/format";
 import {
-  CARD_TXN_TYPES, cardActions, deleteCard, formatCardMoney, getCard, listCardTransactions, resetCardFailures, wipeCard, type CardAction, type CardTransaction,
+  CARD_TXN_TYPES, ISSUER_BALANCE_FIELDS, cardActions, deleteCard, formatCardMoney, fromMinor, getCard, issuerError, listCardTransactions, resetCardFailures, wipeCard,
+  type CardAction, type CardDetail, type CardTransaction, type IssuerBalance,
 } from "@/lib/cardsApi";
 import { useApi, useFilters } from "@/lib/useApi";
 
@@ -24,22 +24,11 @@ const ACTION_BUTTON: Record<CardAction, { label: string; icon: string }> = {
   unblock: { label: "Unblock", icon: "lock_open" },
 };
 
-/** Actions from staff_admin_parity_api_contract.md §5. */
 type RecordAction = "reset-failures" | "delete" | "wipe";
 
-/** Why the issuer or the server refused to delete a card, in plain words. */
-function deleteFailure(err: unknown): string {
-  if (err instanceof ApiError && err.status === 409) {
-    const errors = err.body?.errors;
-    if (errors && typeof errors === "object" && "available_balance" in errors) {
-      return `The card still holds money (${String((errors as Record<string, unknown>).available_balance)}). Withdraw it to the customer first.`;
-    }
-    return err.message || "A card payment is still processing. Try again once it finishes.";
-  }
-  if (err instanceof ApiError && err.status === 502) return `The issuer refused or couldn't be reached, so nothing changed. ${err.message}`.trim();
-  if (err instanceof ApiError && (err.status === 401 || err.status === 403)) return "You don't have permission to delete cards.";
-  return errorMessage(err, "Couldn't delete the card");
-}
+/** The contract's defaults; the real values are MAX_FAILURES_FOR_BLOCK / _DELETE under Pricing settings. */
+const BLOCK_AT = 3;
+const DELETE_AT = 5;
 
 export default function CardDetailPage() {
   const id = decodeURIComponent(useParams<{ cardId: string }>()?.cardId ?? "");
@@ -52,12 +41,12 @@ export default function CardDetailPage() {
   const [notice, setNotice] = useState<Notice>(null);
   const c = card.data;
 
-  if (forbidden(card.error)) return <NoAccess what="Cards" permission="view card" />;
+  if (forbidden(card)) return <NoAccess what="Cards" permission="view card" />;
   if (card.error && !c) return <Alert tone="error">{card.error}</Alert>;
   if (!c) return <Loading label="Loading card..." />;
 
   const actions = cardActions(c);
-  const issuer = c.issuer_balance as { error?: string } | Record<string, unknown> | undefined;
+  const failures = c.failure_count ?? 0;
 
   return (
     <>
@@ -78,7 +67,7 @@ export default function CardDetailPage() {
                 <Icon name={ACTION_BUTTON[a].icon} className="text-[16px]" /> {ACTION_BUTTON[a].label}
               </button>
             ))}
-            {c.state !== "deleted" && (c.failure_count ?? 0) > 0 && (
+            {c.state !== "deleted" && failures > 0 && (
               <button className={btnSecondary} onClick={() => setRecordAction("reset-failures")}>
                 <Icon name="restart_alt" className="text-[16px]" /> Reset failures
               </button>
@@ -111,12 +100,18 @@ export default function CardDetailPage() {
         <Balance label="Available" value={formatCardMoney(c.available_balance, c.currency)} />
         <Balance label="Book balance" value={formatCardMoney(c.book_balance, c.currency)} />
       </div>
-      {live && issuer !== undefined && (
-        issuer && typeof issuer === "object" && "error" in issuer ? (
-          <Alert tone="warning">Couldn&apos;t read the balance from the issuer: {String(issuer.error)}</Alert>
+      {c.state !== "deleted" && !c.blocked_for_multiple_failures && failures > 0 && (
+        <Alert tone={failures >= BLOCK_AT - 1 ? "warning" : "info"}>
+          {formatCount(failures)} declined transaction{failures === 1 ? "" : "s"} in a row. By default the card is blocked after {BLOCK_AT} and deleted after {DELETE_AT}
+          {" "}(<Link href="/cards/settings" className="font-bold text-secondary hover:underline">MAX_FAILURES_FOR_BLOCK / _DELETE</Link>). Reset failures if the declines weren&apos;t the customer&apos;s fault.
+        </Alert>
+      )}
+      {live && c.issuer_balance != null && (
+        issuerError(c.issuer_balance) ? (
+          <Alert tone="warning">Couldn&apos;t read the balance from the issuer: {issuerError(c.issuer_balance)}</Alert>
         ) : (
           <Panel title="Balance at the issuer" actions={<span className="text-[11px] text-outline">Asked just now</span>}>
-            <IssuerBalance value={issuer} currency={c.currency} />
+            <IssuerBalanceGrid value={c.issuer_balance as IssuerBalance} currency={c.currency} />
           </Panel>
         )
       )}
@@ -140,7 +135,7 @@ export default function CardDetailPage() {
                 </span>
               ) : "—",
             },
-            { label: "Failed transactions", value: formatCount(c.failure_count ?? 0) },
+            { label: "Declines in a row", value: formatCount(failures) },
             { label: "Fraud reason", value: c.fraud_reason || "—" },
             { label: "Created", value: formatDateTime(c.created_at) },
             { label: "Updated", value: formatDateTime(c.updated_at) },
@@ -163,10 +158,10 @@ export default function CardDetailPage() {
 
       <Transactions cardId={c.card_id} currency={c.currency} />
 
-      {(c.billing_address !== undefined || c.appearance !== undefined) && (
+      {(c.billing_address || c.appearance) && (
         <div className="grid gap-4 lg:grid-cols-2">
-          {c.billing_address !== undefined && <Panel title="Billing address"><JsonBlock value={c.billing_address} /></Panel>}
-          {c.appearance !== undefined && <Panel title="Appearance"><JsonBlock value={c.appearance} /></Panel>}
+          {c.billing_address && <Panel title="Billing address"><BillingAddressBlock value={c.billing_address} /></Panel>}
+          {c.appearance && <Panel title="Appearance"><AppearanceBlock value={c.appearance} /></Panel>}
         </div>
       )}
 
@@ -178,9 +173,15 @@ export default function CardDetailPage() {
           ready={recordAction !== "wipe" || confirmId.trim() === c.card_id}
           effect={
             recordAction === "reset-failures" ? (
-              <p>Sets the failed-transaction count ({formatCount(c.failure_count ?? 0)}) back to 0. It doesn&apos;t unblock the card; use Unblock for that.</p>
+              <p>
+                Sets the declined-transaction count ({formatCount(failures)}) back to 0, so the next declines don&apos;t block or delete the card. It doesn&apos;t
+                unblock the card; use Unblock for that.
+              </p>
             ) : recordAction === "delete" ? (
-              <p>Deletes the card at the issuer and marks it deleted. The customer is notified and can&apos;t use it again. A card that still holds money can&apos;t be deleted.</p>
+              <>
+                <p>Deletes the card at the issuer and marks it deleted. The customer is notified and can&apos;t use it again. This can&apos;t be undone.</p>
+                <p>The issuer&apos;s live balance is checked first: a card that still holds money, or has a payment processing, can&apos;t be deleted.</p>
+              </>
             ) : (
               <>
                 <p>Erases this deleted card&apos;s record and its transaction history for good. Only the owner or the superadmin can do this.</p>
@@ -188,22 +189,13 @@ export default function CardDetailPage() {
               </>
             )
           }
-          failure={
-            recordAction === "delete"
-              ? deleteFailure
-              : recordAction === "wipe"
-                ? (err) =>
-                    err instanceof ApiError && err.status === 409
-                      ? err.message || "Only a deleted card with no card payments can be erased."
-                      : err instanceof ApiError && (err.status === 401 || err.status === 403)
-                        ? "Only the owner or the superadmin can erase a card."
-                        : errorMessage(err, "Couldn't erase the card")
-                : undefined
-          }
+          failure={recordAction === "delete" ? deleteFailure : recordAction === "wipe" ? wipeFailure : undefined}
           onSubmit={async (reason) => {
-            if (recordAction === "reset-failures") return (await resetCardFailures(c.card_id, reason)).message || "Failures reset";
+            if (recordAction === "reset-failures") return (await resetCardFailures(c.card_id, reason)).message || "Failure count reset";
             if (recordAction === "delete") return (await deleteCard(c.card_id, reason)).message || "Card deleted";
-            return (await wipeCard(c.card_id, reason, confirmId.trim())).message || "Card erased";
+            const res = await wipeCard(c.card_id, reason, confirmId.trim());
+            const removed = res.data?.transactions_removed;
+            return `${res.message || "Card wiped"}${typeof removed === "number" ? ` (${formatCount(removed)} transaction${removed === 1 ? "" : "s"} removed)` : ""}`;
           }}
           onClose={() => {
             setRecordAction(null);
@@ -255,31 +247,77 @@ function Balance({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** The issuer's answer: a number, or an object of balances, shown as found. */
-function IssuerBalance({ value, currency }: { value: unknown; currency: string }) {
-  if (typeof value === "number" || typeof value === "string") return <p className="p-4 text-headline-md font-bold text-primary">{formatCardMoney(value, currency)}</p>;
-  if (value && typeof value === "object") {
-    const entries = Object.entries(value as Record<string, unknown>).filter(([, v]) => typeof v !== "object" || v === null);
-    if (entries.length) return <DetailGrid items={entries.map(([k, v]) => ({ label: k.replace(/_/g, " "), value: v === null ? "—" : String(v) }))} />;
-  }
-  return <JsonBlock value={value} />;
+/** The issuer's raw figures, in minor units of the card currency. */
+function IssuerBalanceGrid({ value, currency }: { value: IssuerBalance; currency: string }) {
+  const items = ISSUER_BALANCE_FIELDS.filter((f) => value[f.key] !== undefined).map((f) => ({ label: f.label, value: formatCardMoney(fromMinor(value[f.key]), currency) }));
+  return items.length ? <DetailGrid items={items} /> : <JsonBlock value={value} />;
 }
 
+function BillingAddressBlock({ value }: { value: NonNullable<CardDetail["billing_address"]> }) {
+  const lines = [value.billing_address1, [value.billing_city, value.state].filter(Boolean).join(", "), [value.billing_country, value.billing_zip_code].filter(Boolean).join(" ")]
+    .map((l) => (typeof l === "string" ? l.trim() : ""))
+    .filter(Boolean);
+  if (!lines.length) return <JsonBlock value={value} />;
+  return (
+    <address className="p-4 not-italic text-body-sm leading-6">
+      {lines.map((l) => <span key={l} className="block">{l}</span>)}
+    </address>
+  );
+}
+
+function AppearanceBlock({ value }: { value: NonNullable<CardDetail["appearance"]> }) {
+  const color = typeof value.color === "string" && /^#[0-9a-f]{3,8}$/i.test(value.color) ? value.color : null;
+  return (
+    <DetailGrid
+      items={[
+        { label: "Style", value: value.style || "—" },
+        { label: "Background", value: value.background ? <span className="font-mono text-[12px]">{value.background}</span> : "—" },
+        {
+          label: "Colour",
+          value: value.color ? (
+            <span className="inline-flex items-center gap-2">
+              {color && <span className="inline-block w-4 h-4 rounded border border-outline-variant" style={{ backgroundColor: color }} />}
+              <span className="font-mono text-[12px]">{value.color}</span>
+            </span>
+          ) : "—",
+        },
+      ]}
+    />
+  );
+}
+
+const TXN_TONE: Record<string, "green" | "red" | "amber" | "blue"> = { CREDIT: "green", REFUND: "green", REVERSAL: "green", UNLOAD: "blue", DECLINED: "red", FEE: "amber", DEBIT: "blue" };
+
 const txnColumns = (currency: string): Column<CardTransaction>[] => [
-  { key: "type", header: "Type", render: (t) => <Tag value={t.type} tone={t.type === "CREDIT" || t.type === "REFUND" || t.type === "REVERSAL" ? "green" : t.type === "DECLINED" ? "red" : t.type === "FEE" ? "amber" : "blue"} /> },
+  { key: "type", header: "Type", render: (t) => <Tag value={t.transaction_type} tone={TXN_TONE[t.transaction_type ?? ""] ?? "blue"} /> },
   {
     key: "description",
     header: "Description",
-    render: (t) => (
-      <div className="min-w-0">
-        <p className="truncate max-w-[22rem]">{String(t.description ?? t.narration ?? t.merchant_name ?? t.merchant ?? "—")}</p>
-        {(t.reference ?? t.transaction_reference) && <p className="font-mono text-[11px] text-on-surface-variant">{String(t.reference ?? t.transaction_reference)}</p>}
-      </div>
-    ),
+    render: (t) => {
+      const place = [t.merchant_city, t.merchant_country].filter(Boolean).join(", ");
+      return (
+        <div className="min-w-0 max-w-[24rem]">
+          <p className="truncate">{t.description || t.merchant_name || "—"}</p>
+          <p className="text-[11px] text-on-surface-variant truncate">
+            {[t.merchant_name && t.merchant_name !== t.description ? t.merchant_name : null, place, t.transaction_category].filter(Boolean).join(" · ")}
+          </p>
+          {t.decline_reason && <p className="text-[11px] text-error truncate" title={t.decline_reason}>{t.decline_reason}</p>}
+        </div>
+      );
+    },
   },
   { key: "amount", header: "Amount", align: "right", render: (t) => formatCardMoney(t.amount, t.currency ?? currency) },
-  { key: "status", header: "Status", render: (t) => (t.status ? <Tag value={t.status} /> : "—") },
-  { key: "created_at", header: "When", render: (t) => formatDateTime(t.created_at) },
+  {
+    key: "status",
+    header: "Status",
+    render: (t) => (
+      <span className="inline-flex flex-wrap gap-1">
+        {t.is_successful === false ? <Tag tone="red">Failed</Tag> : t.is_successful ? <Tag tone="green">Successful</Tag> : null}
+        {t.is_settled === false ? <Tag tone="amber">Pending</Tag> : t.is_settled ? <Tag tone="grey">Settled</Tag> : null}
+      </span>
+    ),
+  },
+  { key: "when", header: "When", className: "whitespace-nowrap", render: (t) => formatDateTime(t.transaction_date ?? t.created_at) },
 ];
 
 function Transactions({ cardId, currency }: { cardId: string; currency: string }) {
@@ -295,16 +333,26 @@ function Transactions({ cardId, currency }: { cardId: string; currency: string }
       <DataTable
         columns={txnColumns(currency)}
         rows={txns.data?.data ?? []}
-        rowKey={(t, i) => String(t.id ?? t.reference ?? i)}
+        rowKey={(t, i) => t.bridgecard_transaction_reference ?? t.client_transaction_reference ?? String(i)}
         loading={txns.loading}
-        error={txns.data ? null : forbidden(txns.error) ? "You don't have permission to see card transactions." : txns.error}
+        error={txns.data ? null : forbidden(txns) ? "You don't have permission to see card transactions." : txns.error}
         empty="No transactions from the issuer yet."
         onRowClick={(t) => setOpen(open === t ? null : t)}
       />
       {open && (
         <div className="border-t border-outline-variant">
-          <p className="px-4 pt-3 text-[10px] font-bold text-outline uppercase">Full record</p>
-          <JsonBlock value={open} />
+          <DetailGrid
+            items={[
+              { label: "Issuer reference", value: <span className="font-mono text-[12px]">{open.bridgecard_transaction_reference || "—"}</span> },
+              { label: "Our reference", value: <span className="font-mono text-[12px]">{open.client_transaction_reference || "—"}</span> },
+              { label: "Merchant", value: open.merchant_name || "—" },
+              { label: "Where", value: [open.merchant_city, open.merchant_country].filter(Boolean).join(", ") || "—" },
+              { label: "Category", value: open.transaction_category || "—" },
+              { label: "Decline reason", value: open.decline_reason || "—" },
+              { label: "Transaction date", value: formatDateTime(open.transaction_date) },
+              { label: "Received", value: formatDateTime(open.created_at) },
+            ]}
+          />
         </div>
       )}
       <Pager meta={txns.data} onPage={setPage} />

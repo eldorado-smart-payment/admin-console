@@ -1,8 +1,8 @@
 /**
  * Virtual cards, staff side (virtual_card_staff_api_contract.md): cards, cardholders,
- * card products, card pricing settings and card payments, all under /staff/cards/.
+ * card products, card pricing settings, card payments and the card wait-list, all under /staff/cards/.
  */
-import { apiClient } from "@/lib/api";
+import { apiClient, downloadExport } from "@/lib/api";
 import { toQuery } from "@/lib/format";
 import type { Envelope, Paginated } from "@/lib/staffApi";
 
@@ -51,36 +51,71 @@ export type CardDetail = Card & {
   fraud_reason?: string | null;
   failure_count?: number | null;
   delete_reason?: string | null;
-  billing_address?: unknown;
-  appearance?: unknown;
+  billing_address?: BillingAddress | null;
+  appearance?: CardAppearance | null;
   available_balance?: string | null;
   book_balance?: string | null;
   updated_at?: string | null;
   recent_payments?: CardPayment[];
-  /** Only with ?live=true. */
-  issuer_balance?: unknown;
+  /** Only with ?live=true: the issuer's raw figures in minor units, or why it couldn't be read. */
+  issuer_balance?: IssuerBalance | { error: string } | null;
 };
+
+export type BillingAddress = {
+  billing_address1?: string | null;
+  billing_city?: string | null;
+  state?: string | null;
+  billing_country?: string | null;
+  billing_zip_code?: string | null;
+  [key: string]: unknown;
+};
+export type CardAppearance = { style?: string | null; background?: string | null; color?: string | null; [key: string]: unknown };
+
+/** Minor units (1250 = $12.50). */
+export type IssuerBalance = {
+  balance?: number | null;
+  available_balance?: number | null;
+  book_balance?: number | null;
+  settled_available_balance?: number | null;
+  settled_book_balance?: number | null;
+};
+export const ISSUER_BALANCE_FIELDS: { key: keyof IssuerBalance; label: string }[] = [
+  { key: "balance", label: "Balance" },
+  { key: "available_balance", label: "Available" },
+  { key: "book_balance", label: "Book balance" },
+  { key: "settled_available_balance", label: "Settled available" },
+  { key: "settled_book_balance", label: "Settled book balance" },
+];
+
+export function issuerError(v: CardDetail["issuer_balance"]): string | null {
+  return v && typeof v === "object" && "error" in v ? String(v.error || "The card issuer could not be reached") : null;
+}
 
 export const CARD_TXN_TYPES = ["DEBIT", "CREDIT", "FEE", "REFUND", "REVERSAL", "UNLOAD", "DECLINED"] as const;
 
-/** From issuer webhooks; the contract doesn't fix the shape, so everything is optional. */
+/** From issuer webhooks, newest first. `amount` is in major units of `currency`. */
 export type CardTransaction = {
-  id?: string | number;
-  reference?: string | null;
-  transaction_reference?: string | null;
-  type?: string | null;
-  amount?: string | number | null;
-  currency?: string | null;
-  description?: string | null;
-  narration?: string | null;
-  merchant?: string | null;
-  merchant_name?: string | null;
-  status?: string | null;
-  created_at?: string | null;
-  [key: string]: unknown;
+  bridgecard_transaction_reference: string | null;
+  client_transaction_reference: string | null;
+  transaction_type: string | null;
+  amount: string | null;
+  currency: string | null;
+  description: string | null;
+  merchant_name: string | null;
+  merchant_city: string | null;
+  merchant_country: string | null;
+  transaction_category: string | null;
+  decline_reason: string | null;
+  is_successful: boolean | null;
+  is_settled: boolean | null;
+  transaction_date: string | null;
+  created_at: string;
 };
 
 export type CardOverview = {
+  /** The mode these figures are for; absent when `livemode=all`. */
+  livemode?: boolean | null;
+  /** `by_currency` leaves out deleted cards. */
   cards: { total: number; active: number; frozen: number; blocked: number; deleted: number; by_currency: Record<string, number> };
   cardholders: number;
   payments: {
@@ -115,14 +150,33 @@ export type CardProduct = {
   creation_fee: string;
   subsequent_creation_fee: string;
   initial_topup_amount: string;
+  /** Minor units. */
+  minimum_topup_amount?: string;
+  /** Percentages, e.g. "1.00". */
+  topup_fee_percentage?: string;
+  withdrawal_fee_percentage?: string;
+  transaction_fee_percentage?: string;
+  foreign_transaction_fee_percentage?: string;
+  /** Minor units. Kept for the issuer's records; not edited in the console. */
+  penalty_fee?: string;
+  maintenance_fee?: string;
+  minimum_balance?: string;
+  card_block_fee?: string;
+  card_blocked_threshold?: string;
+  card_delete_threshold?: string;
+  card_delete_fee?: string;
+  icon?: string | null;
   issuer: string | null;
   type: string | null;
   is_active: boolean;
   limit_display?: string | null;
   /** Active and its limit is in CARD_{currency}_LIMITS. */
   offered?: boolean;
+  created_at?: string;
+  updated_at?: string;
 };
-export type CardProductInput = Omit<CardProduct, "id" | "limit_display" | "offered">;
+type ReadOnlyProductField = "id" | "limit_display" | "offered" | "created_at" | "updated_at" | "icon";
+export type CardProductInput = Omit<CardProduct, ReadOnlyProductField>;
 
 export type CardSetting = {
   key: string;
@@ -158,6 +212,26 @@ export type CardPayment = {
 };
 export type CardPaymentDetail = CardPayment & { quote?: unknown };
 
+/** Someone who asked to be told when cards launch. */
+export type WaitlistEntry = {
+  id: number;
+  customer: CardUser | null;
+  currencies: string[];
+  wants_usd: boolean;
+  wants_ngn: boolean;
+  comment: string;
+  created_at: string;
+  updated_at: string;
+};
+/** `usd`/`ngn` include `both`, so usd_only + ngn_only + both = total. */
+export type WaitlistSummary = { total: number; usd: number; ngn: number; both: number; usd_only: number; ngn_only: number; with_comment: number };
+
+export const WAITLIST_CURRENCIES = [
+  { value: "usd", label: "Wants USD" },
+  { value: "ngn", label: "Wants NGN" },
+  { value: "both", label: "Wants both" },
+];
+
 export type ResolveInput = { outcome: "failed" | "succeeded"; confirm: string; reason: string; provider_card_id?: string };
 
 // ─── Endpoints ──────────────────────────────────────────────────────────────
@@ -183,7 +257,8 @@ export const resetCardFailures = (id: string, reason: string) => send<CardDetail
 /** Deletes the card at the issuer. Refused (409) while a payment is processing or the card holds money. */
 export const deleteCard = (id: string, reason: string) => send<CardDetail>("POST", `${CARDS}${seg(id)}/delete/`, { reason });
 /** Owner or superadmin only: erases a deleted card's record and history. `confirm` must be the card id. */
-export const wipeCard = (id: string, reason: string, confirm: string) => send<null>("POST", `${CARDS}${seg(id)}/wipe/`, { reason, confirm });
+export const wipeCard = (id: string, reason: string, confirm: string) =>
+  send<{ card_id: string; transactions_removed: number }>("POST", `${CARDS}${seg(id)}/wipe/`, { reason, confirm });
 
 export const getCardSettings = () => get<CardSetting[]>(`${CARDS}settings/`);
 /** All-or-nothing; `null` resets a key to its default. */
@@ -206,6 +281,14 @@ export const getCardPayment = (ref: string) => get<CardPaymentDetail>(`${CARDS}p
 /** Asks the issuer; changes nothing. */
 export const requeryCardPayment = (ref: string) => send<Record<string, unknown>>("POST", `${CARDS}payments/${seg(ref)}/requery/`);
 export const resolveCardPayment = (ref: string, body: ResolveInput) => send<CardPaymentDetail>("POST", `${CARDS}payments/${seg(ref)}/resolve/`, body);
+
+export type WaitlistFilters = { currency?: string; has_comment?: string; search?: string; start_date?: string; end_date?: string; page?: number };
+export const listWaitlist = (q: WaitlistFilters) => get<Paginated<WaitlistEntry>>(`${CARDS}waitlist/`, q);
+/** Counts for the same filters as the list. */
+export const getWaitlistSummary = (q: Omit<WaitlistFilters, "page">) => get<WaitlistSummary>(`${CARDS}waitlist/summary/`, q);
+/** Every matching entry as a file (card-waitlist-YYYY-MM-DD.csv / .xlsx). */
+export const exportWaitlist = (q: Omit<WaitlistFilters, "page">, format: "csv" | "xlsx") =>
+  downloadExport(`${CARDS}waitlist/${toQuery(q)}`, format, "card-waitlist");
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 

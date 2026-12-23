@@ -40,7 +40,7 @@ export default function BusinessOverviewPage() {
 
       <div className="grid gap-4 xl:grid-cols-2">
         <Panel title="Payment links" actions={<Link href="/business/links/metrics" className="text-[12px] font-bold text-secondary hover:underline">All metrics</Link>}>
-          {forbidden(links.error) ? (
+          {forbidden(links) ? (
             <div className="p-4"><NoAccess what="Payment links" permission="view payment link" /></div>
           ) : links.error && !l ? (
             <div className="p-4"><Alert tone="error">{links.error}</Alert></div>
@@ -59,7 +59,7 @@ export default function BusinessOverviewPage() {
         </Panel>
 
         <Panel title="Invoices" actions={<Link href="/business/invoices/metrics" className="text-[12px] font-bold text-secondary hover:underline">All metrics</Link>}>
-          {forbidden(invs.error) ? (
+          {forbidden(invs) ? (
             <div className="p-4"><NoAccess what="Invoices" permission="view invoice" /></div>
           ) : invs.error && !i ? (
             <div className="p-4"><Alert tone="error">{invs.error}</Alert></div>

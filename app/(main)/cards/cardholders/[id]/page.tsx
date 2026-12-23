@@ -14,7 +14,7 @@ export default function CardholderPage() {
   const holder = useApi(() => getCardholder(id), `cardholder:${id}`);
   const h = holder.data;
 
-  if (forbidden(holder.error)) return <NoAccess what="Cardholders" permission="view cardholder" />;
+  if (forbidden(holder)) return <NoAccess what="Cardholders" permission="view cardholder" />;
   if (holder.error && !h) return <Alert tone="error">{holder.error}</Alert>;
   if (!h) return <Loading label="Loading cardholder..." />;
 

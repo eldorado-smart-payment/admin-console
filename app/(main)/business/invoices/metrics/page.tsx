@@ -61,7 +61,7 @@ function Metrics() {
       />
       <MetricsFilters filters={filters} set={set} reset={reset} />
 
-      {forbidden(m.error) ? (
+      {forbidden(m) ? (
         <NoAccess what="Invoice metrics" permission="view invoice" />
       ) : m.error && !d ? (
         <Alert tone="error">{m.error}</Alert>

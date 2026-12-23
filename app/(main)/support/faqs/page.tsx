@@ -37,7 +37,7 @@ export default function FaqsPage() {
   const [editing, setEditing] = useState<Faq | "new" | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
 
-  if (forbidden(list.error) && !list.data) return <NoAccess what="FAQs" permission="misc.view_faqs" />;
+  if (forbidden(list) && !list.data) return <NoAccess what="FAQs" permission="misc.view_faqs" />;
 
   return (
     <>

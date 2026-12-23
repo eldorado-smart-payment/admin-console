@@ -18,7 +18,7 @@ export default function PaymentLinkPage() {
   const [notice, setNotice] = useState<Notice>(null);
   const l = link.data;
 
-  if (forbidden(link.error)) return <NoAccess what="Payment links" permission="view payment link" />;
+  if (forbidden(link)) return <NoAccess what="Payment links" permission="view payment link" />;
   if (link.error && !l) return <Alert tone="error">{link.error}</Alert>;
   if (!l) return <Loading label="Loading payment link..." />;
 

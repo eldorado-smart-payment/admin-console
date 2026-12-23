@@ -1,19 +1,36 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { useAuth } from "@/components/AuthContext";
 import { KIND_LABEL, LivemodeField, NoAccess, forbidden } from "@/components/cards/parts";
+import { CARD_TABS } from "@/components/cards/tabs";
 import { Icon } from "@/components/ui/Icon";
 import { Alert, FilterBar, Loading, PageHeader, Panel, StatCard, btnSecondary } from "@/components/ui/kit";
 import { formatCount, formatMoney } from "@/lib/format";
-import { PAYMENT_KINDS, getCardOverview } from "@/lib/cardsApi";
+import { useSectionAccess } from "@/lib/access";
+import { PAYMENT_KINDS, getCardOverview, getWaitlistSummary } from "@/lib/cardsApi";
 import { useApi } from "@/lib/useApi";
 
 export default function CardsOverviewPage() {
+  const { user } = useAuth();
+  const router = useRouter();
+  const { ready, can } = useSectionAccess(user?.email);
   const [livemode, setLivemode] = useState("");
   const overview = useApi(() => getCardOverview({ livemode }), `cards-overview:${livemode}`);
+  const showWaitlist = ready && can("/cards/waitlist");
+  const waitlist = useApi(() => getWaitlistSummary({}), showWaitlist ? "cards-waitlist-summary:" : null);
   const o = overview.data;
+  const w = waitlist.data;
   const mode = livemode ? `&livemode=${livemode}` : "";
+
+  // Staff without cards.view_card start on the first Cards tab they can use.
+  const noOverview = forbidden(overview);
+  const fallback = noOverview && ready ? CARD_TABS.find((t) => t.href !== "/cards" && can(t.section))?.href : undefined;
+  useEffect(() => {
+    if (fallback) router.replace(fallback);
+  }, [fallback, router]);
 
   return (
     <>
@@ -31,7 +48,7 @@ export default function CardsOverviewPage() {
         <LivemodeField value={livemode} onChange={setLivemode} />
       </FilterBar>
 
-      {forbidden(overview.error) ? (
+      {noOverview ? (
         <NoAccess what="The cards overview" permission="view card" />
       ) : overview.error && !o ? (
         <Alert tone="error">{overview.error}</Alert>
@@ -76,6 +93,20 @@ export default function CardsOverviewPage() {
             </Linked>
           </div>
 
+          {w && (
+            <Panel
+              title="Card wait-list"
+              actions={<Link href="/cards/waitlist" className="text-[12px] font-bold text-secondary hover:underline">See who&apos;s waiting</Link>}
+            >
+              <div className="grid grid-cols-2 sm:grid-cols-4 divide-x divide-outline-variant">
+                <WaitStat label="Waiting" value={w.total} href="/cards/waitlist" />
+                <WaitStat label="Want USD" value={w.usd} href="/cards/waitlist?currency=usd" />
+                <WaitStat label="Want NGN" value={w.ngn} href="/cards/waitlist?currency=ngn" />
+                <WaitStat label="Left a comment" value={w.with_comment} href="/cards/waitlist?has_comment=true" />
+              </div>
+            </Panel>
+          )}
+
           <Panel title="Succeeded payments, last 30 days">
             <div className="grid sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-outline-variant">
               {PAYMENT_KINDS.map((k) => {
@@ -95,6 +126,15 @@ export default function CardsOverviewPage() {
         </div>
       )}
     </>
+  );
+}
+
+function WaitStat({ label, value, href }: { label: string; value: number; href: string }) {
+  return (
+    <Link href={href} className="p-4 hover:bg-surface-container-low block">
+      <p className="text-[10px] text-outline uppercase tracking-wider font-bold">{label}</p>
+      <p className="text-headline-md font-bold text-primary tabular-nums">{formatCount(value)}</p>
+    </Link>
   );
 }
 

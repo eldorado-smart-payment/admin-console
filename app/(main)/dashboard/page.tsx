@@ -76,7 +76,7 @@ export default function DashboardPage() {
     support: ok("/support"),
     prov: ok("/providers"),
     tiers: ok("/tiers"),
-    cards: ok("/cards"),
+    cards: ok("/cards/list"),
     growth: ok("/growth/campaigns"),
   };
 
@@ -180,7 +180,7 @@ export default function DashboardPage() {
               hint={contacts.data?.count ? "Waiting for a first reply" : "Inbox clear"}
             />
           )}
-          {ready && can("/cards") && !cards.error && (
+          {ready && can("/cards/list") && !cards.error && (
             <AttentionCard
               href="/cards"
               icon="hourglass_top"

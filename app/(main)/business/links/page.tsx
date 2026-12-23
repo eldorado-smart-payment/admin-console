@@ -106,7 +106,7 @@ function Links() {
       {filters.user && <Alert tone="info" onClose={() => set("user", "")}>Showing the links of customer <b>#{filters.user}</b>.</Alert>}
       <SelectionBar count={sel.ids.length} noun="link" onClear={sel.clear} onDelete={() => setBulk(true)} />
 
-      {forbidden(list.error) ? (
+      {forbidden(list) ? (
         <NoAccess what="Payment links" permission="view payment link" />
       ) : (
         <Panel title={list.data ? `${formatCount(list.data.count)} payment link${list.data.count === 1 ? "" : "s"}` : "Payment links"}>

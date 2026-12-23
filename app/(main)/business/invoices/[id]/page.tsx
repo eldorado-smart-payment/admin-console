@@ -18,7 +18,7 @@ export default function InvoicePage() {
   const [notice, setNotice] = useState<Notice>(null);
   const i = invoice.data;
 
-  if (forbidden(invoice.error)) return <NoAccess what="Invoices" permission="view invoice" />;
+  if (forbidden(invoice)) return <NoAccess what="Invoices" permission="view invoice" />;
   if (invoice.error && !i) return <Alert tone="error">{invoice.error}</Alert>;
   if (!i) return <Loading label="Loading invoice..." />;
 

@@ -11,8 +11,10 @@ import {
   BULK_DELETE_MAX, REASON_MAX, invoiceState, linkState, type BulkDeleteResult, type Invoice, type Owner, type PaymentLink, type RecordAction,
 } from "@/lib/businessApi";
 
+/** An ApiError, or a `useApi` result, that the server refused with 401/403. */
 export function forbidden(err: unknown) {
-  return err instanceof ApiError && (err.status === 403 || err.status === 401);
+  const status = err instanceof ApiError ? err.status : err && typeof err === "object" && "status" in err ? (err as { status: unknown }).status : null;
+  return status === 403 || status === 401;
 }
 
 export function NoAccess({ what, permission }: { what: string; permission: string }) {

@@ -25,7 +25,7 @@ export default function EmailTemplatesPage() {
   const [editing, setEditing] = useState<EmailTemplate | "new" | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
 
-  if (forbidden(list.error) && !list.data) return <NoAccess what="Email templates" permission="misc.view_emailtemplate" />;
+  if (forbidden(list) && !list.data) return <NoAccess what="Email templates" permission="misc.view_emailtemplate" />;
 
   return (
     <>

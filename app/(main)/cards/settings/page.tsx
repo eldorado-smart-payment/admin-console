@@ -43,7 +43,7 @@ export default function CardSettingsPage() {
   };
   const valueOf = (s: CardSetting) => (s.key in edits ? (edits[s.key] ?? s.default ?? "") : (s.value ?? ""));
 
-  if (forbidden(settings.error)) return <NoAccess what="Card pricing settings" permission="view card type" />;
+  if (forbidden(settings)) return <NoAccess what="Card pricing settings" permission="view card type" />;
 
   const groups = SETTING_GROUPS.map((g) => ({ g, items: rows.filter((s) => settingGroup(s.key) === g) })).filter((x) => x.items.length);
 

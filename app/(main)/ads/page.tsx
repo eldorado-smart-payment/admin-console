@@ -41,7 +41,7 @@ function Banners() {
   const categories = cats.data ?? [];
   const banners = list.data?.data ?? [];
   const screens = [...new Set(banners.map((b) => b.entry_screen ?? "").filter(Boolean))];
-  const noAccess = forbidden(list.error) || /permission/i.test(list.error ?? "");
+  const noAccess = forbidden(list) || /permission/i.test(list.error ?? "");
 
   const toggle = async (b: Banner) => {
     const state = bannerState(b, now);

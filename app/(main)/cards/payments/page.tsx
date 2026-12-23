@@ -79,7 +79,7 @@ function Payments() {
       )}
       {filters.older_than && !stuck && <Alert tone="info" onClose={() => set("older_than", "")}>Only payments older than {filters.older_than} minutes.</Alert>}
 
-      {forbidden(list.error) ? (
+      {forbidden(list) ? (
         <NoAccess what="Card payments" permission="view card payment" />
       ) : (
         <Panel title={list.data ? `${formatCount(list.data.count)} payment${list.data.count === 1 ? "" : "s"}` : "Payments"}>

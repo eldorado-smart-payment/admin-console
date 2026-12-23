@@ -46,6 +46,8 @@ export function fieldErrors(err: unknown): Record<string, string> {
   return out;
 }
 
+/** An ApiError, or a `useApi` result, that the server refused with 401/403. */
 export function forbidden(err: unknown) {
-  return err instanceof ApiError && (err.status === 403 || err.status === 401);
+  const status = err instanceof ApiError ? err.status : err && typeof err === "object" && "status" in err ? (err as { status: unknown }).status : null;
+  return status === 403 || status === 401;
 }

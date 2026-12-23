@@ -3,13 +3,18 @@
 import { useCallback, useEffect, useEffectEvent, useState, type SetStateAction } from "react";
 import { errorMessage } from "@/lib/format";
 
-type Settled<T> = { key: string | null; tick: number; data: T | null; error: string | null };
+type Settled<T> = { key: string | null; tick: number; data: T | null; error: string | null; status: number | null };
 
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const CACHE_MAX = 100;
 type CacheEntry = { data: unknown; timer: ReturnType<typeof setTimeout> };
 const cache = new Map<string, CacheEntry>();
+
+function httpStatus(err: unknown): number | null {
+  const status = err && typeof err === "object" ? (err as { status?: unknown }).status : undefined;
+  return typeof status === "number" ? status : null;
+}
 
 function readCache<T>(key: string | null): { data: T } | undefined {
   const entry = key === null ? undefined : cache.get(key);
@@ -49,7 +54,7 @@ export function clearApiCache() {
 
 export function useApi<T>(fetcher: () => Promise<T>, key: string | null) {
   const [tick, setTick] = useState(0);
-  const [settled, setSettled] = useState<Settled<T>>(() => ({ key: null, tick: -1, data: readCache<T>(key)?.data ?? null, error: null }));
+  const [settled, setSettled] = useState<Settled<T>>(() => ({ key: null, tick: -1, data: readCache<T>(key)?.data ?? null, error: null, status: null }));
   const runFetcher = useEffectEvent(() => fetcher());
 
   // When the key changes, show what we last saw for it (if anything) until the request returns.
@@ -67,10 +72,10 @@ export function useApi<T>(fetcher: () => Promise<T>, key: string | null) {
       .then((data) => {
         if (cancelled) return;
         writeCache(key, data);
-        setSettled({ key, tick, data, error: null });
+        setSettled({ key, tick, data, error: null, status: null });
       })
       .catch((err) => {
-        if (!cancelled) setSettled((s) => ({ key, tick, data: s.data, error: errorMessage(err, "Failed to load") }));
+        if (!cancelled) setSettled((s) => ({ key, tick, data: s.data, error: errorMessage(err, "Failed to load"), status: httpStatus(err) }));
       });
     return () => {
       cancelled = true;
@@ -94,7 +99,8 @@ export function useApi<T>(fetcher: () => Promise<T>, key: string | null) {
     [key],
   );
 
-  return { data: settled.data, setData, error: loading ? null : settled.error, loading, reload };
+  /** `status`: the HTTP status of the failed request (e.g. 403), so pages can tell "no permission" apart. */
+  return { data: settled.data, setData, error: loading ? null : settled.error, status: loading ? null : settled.status, loading, reload };
 }
 
 export function useDebounced<T>(value: T, delay = 400): T {

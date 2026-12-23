@@ -39,7 +39,7 @@ export default function CardholdersPage() {
         <SearchField label="KYC status" value={filters.kyc_status} onChange={(v) => set("kyc_status", v)} placeholder="e.g. verified" className="w-44" />
         <LivemodeField value={filters.livemode} onChange={(v) => set("livemode", v)} />
       </FilterBar>
-      {forbidden(list.error) ? (
+      {forbidden(list) ? (
         <NoAccess what="Cardholders" permission="view cardholder" />
       ) : (
         <Panel title={list.data ? `${formatCount(list.data.count)} cardholder${list.data.count === 1 ? "" : "s"}` : "Cardholders"}>

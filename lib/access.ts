@@ -32,7 +32,16 @@ export const SECTION_PROBES: Record<string, string[] | null> = {
   "/growth/issues": ["/growth/issues/?page_size=1"],
   "/growth/customers": ["/growth/rewards/?page_size=1"],
   "/growth/settings": ["/config/"],
-  "/cards": ["/cards/overview/"],
+  "/cards": [
+    "/cards/overview/", "/cards/payments/?page_size=1", "/cards/cardholders/?page_size=1", "/cards/products/?page_size=1", "/cards/waitlist/summary/",
+  ],
+  // Each Cards tab has its own permission (virtual_card_staff_api_contract.md, Access).
+  "/cards/list": ["/cards/overview/"],
+  "/cards/payments": ["/cards/payments/?page_size=1"],
+  "/cards/cardholders": ["/cards/cardholders/?page_size=1"],
+  "/cards/products": ["/cards/products/?page_size=1"],
+  "/cards/settings": ["/cards/settings/"],
+  "/cards/waitlist": ["/cards/waitlist/summary/"],
   "/business": ["/payment-links/?page_size=1", "/invoices/?page_size=1"],
   "/banks": ["/banks/"],
   "/config": ["/config/"],

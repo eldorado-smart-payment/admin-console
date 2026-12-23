@@ -111,13 +111,13 @@ describe("card record actions", () => {
     route.params = { cardId: "crd_1" };
     handler = (u, i) => {
       if (/\/cards\/crd_1\/$/.test(u)) return json(200, { message: "ok", data: card });
-      if (u.endsWith("/delete/") && i.method === "POST") return json(409, { message: "Card has a balance", errors: { available_balance: "5.00" } });
+      if (u.endsWith("/delete/") && i.method === "POST") return json(409, { message: "The card still holds money.", errors: { available_balance: "500", card_currency: "USD" } });
     };
     render(<CardDetailPage />);
     fireEvent.click(await screen.findByRole("button", { name: /Delete card/ }));
     typeReason("Customer asked to close it");
     fireEvent.click(screen.getAllByRole("button", { name: "Delete card" }).at(-1)!);
-    expect(await screen.findByText(/still holds money \(5\.00\)\. Withdraw it/)).toBeTruthy();
+    expect(await screen.findByText(/still holds \$5\.00\. Ask the customer to withdraw it/)).toBeTruthy();
     expect(call("POST", /\/cards\/crd_1\/delete\/$/).body).toEqual({ reason: "Customer asked to close it" });
   });
 

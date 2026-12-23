@@ -42,7 +42,7 @@ export default function AnnouncementsPage() {
   const [editing, setEditing] = useState<Announcement | "new" | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
 
-  if (forbidden(list.error) && !list.data) return <NoAccess what="Website announcements" permission="staff.view_webannouncement" />;
+  if (forbidden(list) && !list.data) return <NoAccess what="Website announcements" permission="staff.view_webannouncement" />;
 
   return (
     <>

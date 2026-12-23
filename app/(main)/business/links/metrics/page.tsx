@@ -60,7 +60,7 @@ function Metrics() {
       />
       <MetricsFilters filters={filters} set={set} reset={reset} />
 
-      {forbidden(m.error) ? (
+      {forbidden(m) ? (
         <NoAccess what="Payment link metrics" permission="view payment link" />
       ) : m.error && !d ? (
         <Alert tone="error">{m.error}</Alert>

@@ -25,7 +25,7 @@ export default function CardPaymentPage() {
   const [resolving, setResolving] = useState(false);
   const p = payment.data;
 
-  if (forbidden(payment.error)) return <NoAccess what="Card payments" permission="view card payment" />;
+  if (forbidden(payment)) return <NoAccess what="Card payments" permission="view card payment" />;
   if (payment.error && !p) return <Alert tone="error">{payment.error}</Alert>;
   if (!p) return <Loading label="Loading payment..." />;
 

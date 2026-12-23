@@ -65,6 +65,23 @@ export default function CardProductsPage() {
     { key: "creation_fee", header: "Creation fee", align: "right", render: (p) => minor(p.creation_fee, p.currency) },
     { key: "subsequent", header: "Later cards", align: "right", render: (p) => minor(p.subsequent_creation_fee, p.currency) },
     { key: "topup", header: "Initial top-up", align: "right", render: (p) => minor(p.initial_topup_amount, p.currency) },
+    {
+      key: "fees",
+      header: "Fees",
+      render: (p) => {
+        const parts = [
+          ["Fund", p.topup_fee_percentage],
+          ["Withdraw", p.withdrawal_fee_percentage],
+          ["Spend", p.transaction_fee_percentage],
+          ["Foreign", p.foreign_transaction_fee_percentage],
+        ].filter(([, v]) => v !== undefined && v !== null && Number(v) > 0);
+        return parts.length ? (
+          <span className="text-[12px] whitespace-nowrap">{parts.map(([l, v]) => `${l} ${Number(v)}%`).join(" · ")}</span>
+        ) : (
+          <span className="text-outline">None</span>
+        );
+      },
+    },
     { key: "issuer", header: "Issuer", render: (p) => [p.issuer, p.type].filter(Boolean).join(" · ") || "—" },
     {
       key: "status",
@@ -117,7 +134,7 @@ export default function CardProductsPage() {
         <SelectField label="Currency" value={filters.currency} onChange={(v) => set("currency", v)} options={CARD_CURRENCIES.map((c) => ({ value: c, label: c }))} className="w-32" />
         <SelectField label="Status" value={filters.is_active} onChange={(v) => set("is_active", v)} options={[{ value: "true", label: "Active" }, { value: "false", label: "Inactive" }]} className="w-36" />
       </FilterBar>
-      {forbidden(list.error) ? (
+      {forbidden(list) ? (
         <NoAccess what="Card products" permission="view card type" />
       ) : (
         <Panel title={list.data ? `${formatCount(list.data.count)} product${list.data.count === 1 ? "" : "s"}` : "Products"}>

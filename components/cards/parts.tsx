@@ -7,11 +7,13 @@ import { Alert, Field, Modal, SelectField, Tag, btnDanger, btnPrimary, btnSecond
 import { ApiError } from "@/lib/api";
 import { errorMessage, formatDateTime, formatMoney } from "@/lib/format";
 import {
-  LIVEMODES, cardStatus, changeCard, formatCardMoney, type Card, type CardAction, type CardDetail, type CardPayment, type CardUser,
+  LIVEMODES, cardStatus, changeCard, formatCardMoney, fromMinor, type Card, type CardAction, type CardDetail, type CardPayment, type CardUser,
 } from "@/lib/cardsApi";
 
+/** An ApiError, or a `useApi` result, that the server refused with 401/403. */
 export function forbidden(err: unknown) {
-  return err instanceof ApiError && (err.status === 403 || err.status === 401);
+  const status = err instanceof ApiError ? err.status : err && typeof err === "object" && "status" in err ? (err as { status: unknown }).status : null;
+  return status === 403 || status === 401;
 }
 
 /** A list or page the staff member's role can't see. */
@@ -180,4 +182,29 @@ export function CardActionModal({ card, action, onClose, onDone }: {
       </Field>
     </Modal>
   );
+}
+
+/** Why the issuer or the server refused to delete a card, in plain words. */
+export function deleteFailure(err: unknown): string {
+  if (err instanceof ApiError && err.status === 409) {
+    const errors = err.body?.errors as Record<string, unknown> | undefined;
+    if (errors && typeof errors === "object" && "available_balance" in errors) {
+      // The issuer's raw figure, in minor units of the card currency.
+      const held = formatCardMoney(fromMinor(errors.available_balance), typeof errors.card_currency === "string" ? errors.card_currency : null);
+      return `The card still holds ${held}. Ask the customer to withdraw it in the app, then delete the card.`;
+    }
+    if (/processing/i.test(err.message)) return "A card payment is still processing. Settle it first (see the card's payments), then try again.";
+    return err.message || "The card can't be deleted in its current state.";
+  }
+  if (err instanceof ApiError && err.status === 502) return `The issuer refused or couldn't be reached, so nothing changed. ${err.message}`.trim();
+  if (err instanceof ApiError && (err.status === 401 || err.status === 403)) return "You don't have permission to delete cards (cards.delete_card).";
+  return errorMessage(err, "Couldn't delete the card");
+}
+
+/** Why erasing a deleted card was refused. */
+export function wipeFailure(err: unknown): string {
+  if (err instanceof ApiError && err.status === 409) return err.message || "Only a deleted card with no card payments can be erased.";
+  if (err instanceof ApiError && err.status === 400) return err.message || "Type the card id to confirm.";
+  if (err instanceof ApiError && (err.status === 401 || err.status === 403)) return "Only the owner or the superadmin can erase a card.";
+  return errorMessage(err, "Couldn't erase the card");
 }

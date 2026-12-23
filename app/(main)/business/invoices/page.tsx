@@ -106,7 +106,7 @@ function Invoices() {
       {filters.user && <Alert tone="info" onClose={() => set("user", "")}>Showing the invoices of customer <b>#{filters.user}</b>.</Alert>}
       <SelectionBar count={sel.ids.length} noun="invoice" onClear={sel.clear} onDelete={() => setBulk(true)} />
 
-      {forbidden(list.error) ? (
+      {forbidden(list) ? (
         <NoAccess what="Invoices" permission="view invoice" />
       ) : (
         <Panel title={list.data ? `${formatCount(list.data.count)} invoice${list.data.count === 1 ? "" : "s"}` : "Invoices"}>
